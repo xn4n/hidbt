@@ -39,15 +39,16 @@ The user also typed a message on the MacBook with Gboard on the phone (reported 
 
 ## Measured on the test phone
 
-Taps and swipes were injected with adb; arrival was timed on the MacBook. "Before" is `f0b31d7`, "after" is `b03ad0e`.
+Taps and swipes were injected with adb; arrival was timed on the MacBook. Only real key events were counted, not keep-awake reports.
 
-| | Before | After |
-| --- | --- | --- |
-| Delay from key release to host, taps about 0.3 s apart | periods of 12 to 225 ms, arriving on a 326 ms grid | median 12 ms; 38 of 40 at most 34 ms, the other two 206 and 230 ms |
-| Same, 1.3 to 1.7 s apart | not measured | median 10 ms, at most 17 ms (10 taps) |
-| Pointer travel for a 0.15 s stroke of 29 dp | about 9 px | about 13 px |
+| Delay from key release to host, 120 Gboard letters about 0.3 s apart | Median | 90% within | Longest | Over 60 ms |
+| --- | --- | --- | --- | --- |
+| Keep-awake report every 50 ms (`ae03e42`) | 123 ms | 211 ms | 233 ms | 64% |
+| Keep-awake report every 15 ms (`40b9e18`) | 14 ms | 22 ms | 42 ms | 0% |
 
-- Cause of the key delay: an idle link goes into sniff subrating. `HidConnection` repeats the resting keyboard state every 50 ms until 10 seconds after the last input. The first key after a longer pause can still be late, and one stroke in ten stalled for about 200 ms.
+A 0.15 s stroke of 29 dp moved the pointer about 9 px in `f0b31d7` and about 13 px in `b03ad0e`.
+
+- Cause of the key delay: an idle link goes into sniff subrating, and reports then arrive in bunches on a grid of about 326 ms. `HidConnection` repeats the resting keyboard state every 15 ms until 10 seconds after the last input. 50 ms was not enough: some runs were fast and others were not, so judge changes here by several runs. The first key after a longer pause can still be late.
 - Cause of the short strokes: movement was held back until the touch slop. It now starts after 2 dp and includes the held back part.
 - Also working: 24 characters typed with Gboard arrived correctly, Super+S, 15 seconds on the home screen, 15 seconds with the screen off, Disconnect in the notification, and reconnecting after it.
 
