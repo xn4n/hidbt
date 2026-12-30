@@ -17,8 +17,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // CI provides the fixed key, so every APK can update the last one. Other builds use the local debug key.
+    val keystore = System.getenv("SIGNING_KEYSTORE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs.create("fixed") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "hidbt"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
     buildTypes {
+        debug { signingConfigs.findByName("fixed")?.let { signingConfig = it } }
         release {
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }

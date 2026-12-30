@@ -59,7 +59,7 @@ A 0.15 s stroke of 29 dp moved the pointer about 9 px in `f0b31d7` and about 13 
 
 - **Unregistering while connected can block HID until Bluetooth restarts** (seen with `8205068`): the Bluetooth stack logs `BT-HD deregistering in progress` for every retry and the app shows "Unavailable". `HidService` avoids it by running until the host is disconnected. Force-stopping or uninstalling the app while connected may still trigger it; turn Bluetooth off first.
 - **The phone does not report a HID disconnect that the app requested** (seen with `f0b31d7`). `HidConnection` therefore watches `ACTION_ACL_DISCONNECTED` and registers again when no HID notice comes within 0.5 seconds.
-- **Every CI build has a different debug signature**, so installing a new one means uninstalling the old one and granting the permissions again.
+- **Changing from an APK built before the fixed signing key** (2026-12-30) needs one uninstall. See [docs/BUILD.md](docs/BUILD.md).
 - **Caps Lock on the host** inverts letter case; the app does not read the host's LED state. Found by reading the code.
 
 ## Next steps
@@ -72,6 +72,6 @@ Portrait comes first, as the user asked (2026-12-30). Landscape will get a diffe
 
 ## Open decisions
 
-Update button: postponed by the user. Idea so far: an "Update HIDBT" entry in the keyboard icon's menu that opens the latest GitHub Release APK in the browser, without `INTERNET` permission. It needs a fixed signing key in GitHub Secrets and public releases.
+Update button: postponed by the user. Idea so far: an "Update HIDBT" entry in the keyboard icon's menu that opens the latest GitHub Release APK in the browser, without `INTERNET` permission. The fixed signing key it needs exists now; public releases do not.
 
-License, release signing and the test device/host list.
+License and the test device/host list.
