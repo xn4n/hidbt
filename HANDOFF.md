@@ -1,6 +1,6 @@
 # Handoff
 
-Snapshot: 2026-12-30, connection recovery reworked after the user reported lost input.
+Snapshot: 2026-12-30, code at `681d7dd`. **Touchpad and keyboard input does not work on the user's phone.** Fix this first.
 
 ## State
 
@@ -22,9 +22,30 @@ Snapshot: 2026-12-30, connection recovery reworked after the user reported lost 
 - **Not verified on hardware:** IME text with any real keyboard app, and long pasted text (5 ms gap between keys, `KEY_GAP_MS`).
 - Portrait was also rendered from 320x569 to 411x891 dp, with and without a simulated IME, at normal and 1.3x font size: no clipped labels.
 
+## Open bug: no input reaches the host
+
+Reported by the user on their phone; cause unknown.
+
+| Build | Report |
+| --- | --- |
+| `bbb88b8` | "Connected". Whether the pointer or keys worked was not said. |
+| `734998a` or older | Sometimes "Unavailable" |
+| `7d151a4` (registration retry added) | Touchpad and keyboard do not work |
+| `681d7dd` (connection recovery reworked) | Still do not work |
+
+- Not known: what the top button says when it fails ("Connect", "Use <name>", "Starting…", "Unavailable" or the host's name), the phone model, the Android version, the host, and whether both devices were unpaired and paired again.
+- The fixes in `681d7dd` (stale connection, self-connected host, late service answers) were guesses from reading the code. They pass with a fake Bluetooth service but did not solve this.
+- Not ruled out: an old pairing on either side after many reinstalls; the host connecting without being selected; `sendReport` failing; the retry's `unregisterApp()` interfering with registration.
+
+To investigate:
+
+1. Ask for the button text, or a photo of the screen. It separates "not registered", "not selected" and "connected but nothing arrives".
+2. Unpair on both devices, then pair through Connect → Pair a new device.
+3. Get `adb logcat` for `HidDeviceService`, `BluetoothHidDevice` and `bt_btif` while connecting and moving the pointer.
+4. If that is not possible, compare with `bbb88b8`: a build of that commit that works points to the changes in `HidConnection.kt` since then.
+
 ## Known issues
 
-- **Touchpad and keyboard stopped working** on the user's phone with build `7d151a4`. The cause is not confirmed. Fixed since, on suspicion: stale connections after a missed notice, a self-connected host being ignored silently, and late service answers replacing a working connection. Needs confirmation on the phone.
 - **Intermittent "Unavailable"** was reported on the user's phone with build `734998a` or older. The likely cause is that one refused registration was treated as final; the retry is tested only with a fake service, so confirm it on the phone.
 
 Found by reading the code; not reproduced on a device.
@@ -35,8 +56,9 @@ Found by reading the code; not reproduced on a device.
 
 Portrait comes first, as the user asked (2026-12-30). Landscape will get a different design later; leave its current layout alone until then.
 
-1. Have the user try typing, Enter, Backspace, Ctrl+C and symbols on the host, and tune `POINTER_SPEED` and `SCROLL_STEP_DP` from feedback.
-2. Then choose the next feature with the user, for example drag or a modifier pressed alone.
+1. Resolve the open bug above before adding features.
+2. Have the user try typing, Enter, Backspace, Ctrl+C and symbols on the host, and tune `POINTER_SPEED` and `SCROLL_STEP_DP` from feedback.
+3. Then choose the next feature with the user, for example drag or a modifier pressed alone.
 
 ## Open decisions
 
