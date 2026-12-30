@@ -1,6 +1,6 @@
 # Handoff
 
-Snapshot: 2026-12-30. **Touchpad and keyboard input did not work on the user's phone up to `681d7dd`.** The fix in `8205068` works on that phone with a MacBook as the host, including typing, but the user finds it slow. The iPad is not yet confirmed.
+Snapshot: 2026-12-30, code at `b03ad0e` on branch `fix/register-result`, not merged. Input works on the user's phone with a MacBook as the host. The iPad is not yet confirmed with these fixes.
 
 ## State
 
@@ -36,25 +36,34 @@ Phone: Redmi 10 (`selene`, 21061119AG), Android 13, MIUI 14.0.7.0.TKUMIXM. The f
 
 The user also typed a message on the MacBook with Gboard on the phone (reported by the user).
 
-**Not verified:** clicks and scrolling individually, reconnecting after the app was in the background, and the iPad.
+## Measured on the test phone
+
+Taps and swipes were injected with adb; arrival was timed on the MacBook. "Before" is `f0b31d7`, "after" is `b03ad0e`.
+
+| | Before | After |
+| --- | --- | --- |
+| Delay from key release to host, taps about 0.3 s apart | periods of 12 to 225 ms, arriving on a 326 ms grid | median 12 ms; 38 of 40 at most 34 ms, the other two 206 and 230 ms |
+| Same, 1.3 to 1.7 s apart | not measured | median 10 ms, at most 17 ms (10 taps) |
+| Pointer travel for a 0.15 s stroke of 29 dp | about 9 px | about 13 px |
+
+- Cause of the key delay: an idle link goes into sniff subrating. `HidConnection` repeats the resting keyboard state every 50 ms until 10 seconds after the last input. The first key after a longer pause can still be late, and one stroke in ten stalled for about 200 ms.
+- Cause of the short strokes: movement was held back until the touch slop. It now starts after 2 dp and includes the held back part.
+- Also working: 24 characters typed with Gboard arrived correctly, Super+S, 15 seconds on the home screen, 15 seconds with the screen off, Disconnect in the notification, and reconnecting after it.
+
+**Not verified:** the iPad, clicks and scrolling individually, long periods in the background or with the screen off, battery use, and hosts that go to sleep.
 
 ## Known issues
 
-- **Unregistering while connected can block HID until Bluetooth restarts** (seen on the user's phone with `8205068`): after switching apps, the Bluetooth stack logged `BT-HD deregistering in progress` for every retry and the app showed "Unavailable". `HidService` avoids it by staying until the host is disconnected; not yet verified on the phone. Force-stopping the app while connected may still trigger it.
-
-- **Typing is slow** (reported by the user, MacBook host, Gboard). Cause unknown. Seen in logcat: 5 seconds after connecting, Android put the link into sniff (power saving) mode, and it set sniff subrating with a maximum latency of 0x168 slots (225 ms). The iPad was connected to the phone at the same time. Neither is proven to be the cause.
-
-- **Intermittent "Unavailable"** was reported on the user's phone with build `734998a` or older. The likely cause is the `registerApp()` return value described above; confirm on the phone.
-
-Found by reading the code; not reproduced on a device.
-
-- **Caps Lock on the host** inverts letter case; the app does not read the host's LED state.
+- **Unregistering while connected can block HID until Bluetooth restarts** (seen with `8205068`): the Bluetooth stack logs `BT-HD deregistering in progress` for every retry and the app shows "Unavailable". `HidService` avoids it by running until the host is disconnected. Force-stopping or uninstalling the app while connected may still trigger it; turn Bluetooth off first.
+- **The phone does not report a HID disconnect that the app requested** (seen with `f0b31d7`). `HidConnection` therefore watches `ACTION_ACL_DISCONNECTED` and registers again when no HID notice comes within 0.5 seconds.
+- **Every CI build has a different debug signature**, so installing a new one means uninstalling the old one and granting the permissions again.
+- **Caps Lock on the host** inverts letter case; the app does not read the host's LED state. Found by reading the code.
 
 ## Next steps
 
 Portrait comes first, as the user asked (2026-12-30). Landscape will get a different design later; leave its current layout alone until then.
 
-1. Find the cause of the slow typing, then confirm reconnecting and the iPad, before adding features.
+1. Have the user confirm that typing and the pointer feel right, then test the iPad.
 2. Have the user try typing, Enter, Backspace, Ctrl+C and symbols on the host, and tune `POINTER_SPEED` and `SCROLL_STEP_DP` from feedback.
 3. Then choose the next feature with the user, for example drag or a modifier pressed alone.
 
