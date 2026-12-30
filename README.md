@@ -6,7 +6,7 @@ HIDBT is a planned native Android application that transforms a compatible Andro
 
 ## Goals
 
-- Adaptive fullscreen portrait and landscape keyboard with multi-touch and modifier keys.
+- Actual Android system keyboard (Gboard, Samsung Keyboard or other installed IME) with a touchpad above it and compact modifier shortcuts.
 - Touchpad with pointer movement, mouse buttons, scrolling and dragging.
 - Native Bluetooth connectivity without a receiver app on the host.
 - Support compatible Windows, Linux, macOS, Android, iOS, iPadOS and TV hosts, subject to physical testing.
@@ -29,7 +29,11 @@ HIDBT is a planned native Android application that transforms a compatible Andro
 
 ## Native performance
 
-HIDBT uses Kotlin and direct Android SDK APIs. Input surfaces use native Custom Views, Canvas and MotionEvent; Jetpack Compose is reserved for settings and device management. The input engine minimizes allocations, preserves report ordering and avoids blocking the UI thread. No Flutter, React Native, WebView or JavaScript runtime. JNI/NDK is not required unless profiling demonstrates a need.
+HIDBT uses Kotlin and direct Android SDK APIs. The touchpad uses a native Custom View, Canvas and MotionEvent; the system IME handles text entry. Jetpack Compose is reserved for settings and device management. The input engine minimizes allocations, preserves report ordering and avoids blocking the UI thread. No Flutter, React Native, WebView or JavaScript runtime. JNI/NDK is not required unless profiling demonstrates a need.
+
+## Native Mode
+
+The default screen uses the actual selected Android keyboard, a native touchpad and Esc, Tab, Ctrl, Alt, Super shortcuts, with more keys in an overflow menu. Hiding the IME expands the touchpad. Portrait and landscape layouts adapt to available space. The preview editor and gestures are local only; no text is transmitted or logged. HID translation of IME commits, deletions and composition is a separate milestone.
 
 ## Roadmap
 
@@ -41,4 +45,4 @@ See [Project plan](docs/PROJECT_PLAN.md) for architecture, milestones, acceptanc
 
 Bluetooth alone does not guarantee HID compatibility. The Android device must support the HID Device profile, and the target must accept the corresponding HID reports. A touchpad is presented as a standard HID mouse; native precision-trackpad gestures are not promised. Generic gamepad support will require separate validation.
 
-A native keyboard UI prototype is implemented; HID connectivity and APK build verification are pending. License is not yet selected.
+The Native Mode UX prototype is implemented; HID connectivity and APK build verification are pending. License is not yet selected.

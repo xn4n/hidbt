@@ -10,7 +10,7 @@ The first stable release must provide a fullscreen keyboard and touchpad. Gamepa
 
 ## 2. Scope
 
-- P0: Bluetooth HID registration, pairing, host selection, connection state, connect/disconnect, adaptive fullscreen portrait and landscape QWERTY keyboard, key down/up, modifiers, simultaneous touches, pointer movement, mouse buttons, scrolling and dragging.
+- P0: Bluetooth HID registration, pairing, host selection, connection state, connect/disconnect, system IME keyboard in portrait and landscape, IME-to-HID text translation, modifiers, simultaneous touches, pointer movement, mouse buttons, scrolling and dragging.
 - P1: function keys, key repeat, reconnect while active, sensitivity, haptics, light/dark themes and host-specific shortcut labels.
 - Future: generic gamepad descriptor, dual analog sticks, D-pad, ABXY, shoulder buttons, triggers, deadzones, custom mapping and consumer/media controls.
 - Non-goals: Wi-Fi transport, cloud backend, remote desktop, receiver applications, root and jailbreak.
@@ -22,7 +22,7 @@ The first stable release must provide a fullscreen keyboard and touchpad. Gamepa
 | Application ID / namespace | com.ai2sh.hidbt |
 | Minimum SDK | API 28 |
 | Language | Kotlin, native Android SDK |
-| Input UI | Native Android Custom View / Canvas, MotionEvent |
+| Input UI | Android system IME, native shortcut Views, Custom View / Canvas touchpad, MotionEvent |
 | Secondary UI | Jetpack Compose, Material 3 |
 | Architecture | Modular single app, MVVM, StateFlow |
 | Preferences | DataStore |
@@ -52,7 +52,7 @@ Proposed report IDs: 0x01 keyboard, 0x02 mouse, 0x03 future gamepad, 0x04 option
 ### Performance-first implementation
 
 - Use Kotlin on ART and direct Android SDK APIs. No Flutter, React Native, WebView or JavaScript runtime.
-- Render keyboard, touchpad and future gamepad with native Custom Views and Canvas. Use Compose for settings and device management.
+- Use the selected Android system IME for normal typing. Render touchpad and future gamepad with native Custom Views and Canvas; use native controls for shortcuts. An extended raw-key keyboard is optional, subject to demand. Use Compose for future settings and device management.
 - Process MotionEvent pointer IDs directly, including cancellation and simultaneous touches. Avoid allocations and unnecessary recompositions on the input hot path.
 - Use bounded, serialized report dispatch off the UI thread where profiling warrants it. Preserve key/button transitions and ordering; coalesce relative pointer movement only when safe, retaining accumulated deltas.
 - Reuse report buffers only when ownership and API copying semantics make it safe; never mutate an in-flight report.
@@ -80,22 +80,15 @@ Add feature/gamepad only when the expansion begins.
 
 ## 5. User experience
 
-Keyboard: native Custom View/Canvas, immersive fullscreen in portrait and landscape, responsive QWERTY layout, number row, arrows, Ctrl/Shift/Alt/Super (Command on Apple hosts), no large input preview, minimal connection indicator and settings access.
+Default Native Mode: real Android system keyboard, native touchpad above it in portrait, adaptive touchpad/control layout in landscape, and compact Esc, Tab, Ctrl, Alt, Super shortcut bar. Overflow provides additional navigation and function keys. Hiding the IME expands the touchpad. No imitation keyboard is needed.
 
-Touchpad: native Custom View/Canvas, adaptive portrait/landscape fullscreen pointer surface, tap to click, two-finger scrolling, left/middle/right buttons, drag and adjustable sensitivity. Gestures are processed locally and translated to standard relative mouse reports, not native precision-trackpad gestures.
-
-Connection screen: explicit host selection, permission and capability checks, discoverability/pairing flow and actionable error states. Never send input to an unselected host. Release active input before mode changes where possible; reset state on disconnect, cancellation and reconnect.
-
-### Adaptive keyboard UX (P0)
-
-- Respect Android auto-rotate and support both portrait and landscape; do not lock orientation.
-- Portrait: thumb-friendly QWERTY rows, separate ABC / 123 / Fn layers, prominent space, enter and backspace, easy access to modifiers and arrows. Landscape: full physical-style layout with number and function rows visible simultaneously.
-- Reflow based on available window dimensions rather than device model. Respect display cutouts, rounded corners and system gesture areas. Target comfortable touch sizes (48 dp where feasible for secondary controls; letter keys may need narrower targets on phones), scalable labels and high contrast.
-- Keep key positions predictable, support optional haptics, visual pressed/latched modifier state, one-shot Shift, optional sticky modifiers, hold/repeat and accessible key semantics. Avoid accidental presses during layer changes.
-- The keyboard is the app's own input surface, not an Android IME. No predictive typing or autocorrect is required for MVP.
-- Preserve selected host, connection and preferences across configuration changes; release active key/button reports before changing layout, and clear local state after cancellation. Do not promise seamless rotation until physical HID testing confirms lifecycle behavior.
-- Test both orientations on small phones, tall phones, tablets and resized windows. Validate reachability, label fit, cutout clearance, rotation during a held modifier, and no stuck keys.
-- Touchpad should also adapt to both orientations; future gamepad UX may use landscape as its preferred layout without forcing the entire app into landscape.
+- Use a focused editor and standard Android IME APIs. The UX prototype uses a small visible local editor; final HID input requires an explicit InputConnection adapter for committed text, composing text, deletion and editor actions. Do not forward provisional composition or duplicate corrected text. No persistent text storage or keystroke logs.
+- Map supported characters using the selected host keyboard layout; standard HID is not a Unicode text protocol. Emoji, arbitrary Unicode, autocorrect and complex composition are not guaranteed. Test ASCII first, then expand supported layouts. Never silently send incorrect replacement characters.
+- Sticky modifiers must apply to the next appropriate committed key only, with explicit release/cancellation. Raw Ctrl/Alt/Super combinations, held keys and function keys use direct HID reports. An optional extended keyboard may be added if necessary for raw key down/up or gaming.
+- Respect auto-rotate and IME insets, system navigation and cutouts. Do not force immersive mode while the IME is visible. Request non-fullscreen IME mode in landscape; actual IME height and extract UI behavior depend on the installed keyboard. Provide a hide/show toggle and verify small landscape screens.
+- Keep touchpad interactions and shortcut buttons from stealing editor focus. Touchpad translates relative pointer motion, clicks and scrolling to standard HID mouse reports, not native precision-trackpad gestures. Drag and sensitivity are later milestones.
+- Select and disconnect hosts explicitly. Preserve connection and selected host across rotation when the HID lifecycle allows; release active input before layout changes. Test cancellation, focus loss, backgrounding and reconnect.
+- Test Gboard and at least one other IME, portrait and landscape on phones and tablets. Use accessible native controls and avoid clipped labels.
 
 ## 6. Development milestones
 
@@ -112,7 +105,8 @@ Connection screen: explicit host selection, permission and capability checks, di
 - [ ] Verify first key press/release and pointer movement on physical host.
 
 ### v0.2.0 — Keyboard
-- [ ] Native Custom View/Canvas adaptive portrait and landscape layouts, including ABC / 123 / Fn layers.
+- [ ] Real system IME and adaptive keyboard/touchpad layout; validate show/hide and focus retention.
+- [ ] Implement and test IME-to-HID commit/deletion translation; keep composition local until commit.
 - [ ] Multi-touch, modifier combinations and key release/cancellation.
 - [ ] Function keys, arrows and key repeat.
 - [ ] Validate shortcuts and host keyboard layout behavior.
@@ -156,7 +150,7 @@ No INTERNET permission, analytics, advertising, accounts or persistent keystroke
 - Keyboard types characters, supports simultaneous modifiers and releases all keys correctly.
 - Touchpad moves pointer, clicks, scrolls and drags reliably.
 - Both modes work offline, without a receiver app, root or jailbreak.
-- Fullscreen UI fits supported portrait and landscape screens with usable controls, no clipped labels and safe rotation.
+- Native Mode fits supported portrait and landscape screens, with the real IME, usable touchpad and shortcut controls, and safe rotation.
 - Disconnect, cancellation and mode switches do not leave stuck input in reproducible tests.
 - CI successfully produces an installable APK; release builds use a consistent signing identity.
 
@@ -177,4 +171,4 @@ Provisional optimization targets: under 1 ms local input processing, under 30 ms
 - Android Bluetooth permissions: https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
 - GitHub Actions: https://docs.github.com/actions
 
-Native preview and CI configuration are committed. Bluetooth implementation, successful APK build verification and physical testing remain pending.
+Native Mode UX preview and CI configuration are committed. Bluetooth implementation, successful APK build verification and physical testing remain pending.
