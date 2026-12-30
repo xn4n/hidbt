@@ -28,8 +28,8 @@ object HidConnection {
     const val PAIRING_SECONDS = 120
     private const val SERVICE_TIMEOUT_MS = 5000L
     private const val RETRY_MS = 700L
-    private const val CALLBACK_TIMEOUT_MS = 3000L
-    private const val MAX_ATTEMPTS = 10
+    private const val CALLBACK_TIMEOUT_MS = 1500L
+    private const val MAX_ATTEMPTS = 5
     private const val KEY_GAP_MS = 5L // Keeps pasted text from overrunning the Bluetooth queue.
 
     var state = State.OFF
@@ -166,9 +166,10 @@ object HidConnection {
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "HIDBT", "Keyboard and touchpad", "HIDBT", BluetoothHidDevice.SUBCLASS1_COMBO, HidReports.descriptor
         )
-        registering = proxy.registerApp(sdp, null, null, { main.post(it) }, callback)
-        if (!registering) proxy.unregisterApp() // Drops a leftover registration of this app, if that is the cause.
-        retryIn(if (registering) CALLBACK_TIMEOUT_MS else RETRY_MS)
+        registering = true
+        // Android 13 always returns false here, even on success, so only onAppStatusChanged tells the outcome.
+        proxy.registerApp(sdp, null, null, { main.post(it) }, callback)
+        retryIn(CALLBACK_TIMEOUT_MS)
     }
 
     /** True when this app believes it is connected but Android does not, which happens if a notice was missed. */
@@ -214,6 +215,8 @@ object HidConnection {
     }
 
     private val retry = Runnable {
+        // No answer to the last request: a leftover registration of this app may be blocking it.
+        if (registering) hid?.unregisterApp()
         registering = false
         if (adapter?.isEnabled != true) onUnregistered() else hid?.let { register(it) }
     }
