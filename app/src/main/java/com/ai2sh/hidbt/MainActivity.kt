@@ -23,6 +23,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -82,8 +83,12 @@ class MainActivity : Activity() {
         header.addView(editor, LinearLayout.LayoutParams(1, 1))
         header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(10), 0, dp(4), 0) })
 
-        val mode = actionButton("Keyboard ▾") {}
-        mode.contentDescription = "Input mode: Keyboard"
+        val mode = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_keyboard)
+            contentDescription = "Input mode: Keyboard"
+            background = keyBackground()
+            isFocusable = false
+        }
         mode.setOnClickListener {
             PopupMenu(this, mode).apply {
                 menu.add("Keyboard").isChecked = true
@@ -95,7 +100,7 @@ class MainActivity : Activity() {
                 }
             }.show()
         }
-        header.addView(mode, LinearLayout.LayoutParams(dp(100), dp(44)))
+        header.addView(mode, LinearLayout.LayoutParams(dp(56), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
 
         touchpad = TouchpadView(this, object : TouchpadView.Listener {
