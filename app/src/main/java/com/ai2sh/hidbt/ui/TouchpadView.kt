@@ -20,12 +20,14 @@ class TouchpadView(context: Context, private val listener: Listener) : View(cont
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
+    private val jitter = 2 * density // Smaller movement is held back, so a tap does not shift the pointer.
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var lastX = 0f
     private var lastY = 0f
     private var startX = 0f
     private var startY = 0f
-    private var moved = false
+    private var moving = false // Movement is being sent.
+    private var moved = false // Too far for a tap.
     private var multiple = false
     private var active = false
 
@@ -53,6 +55,7 @@ class TouchpadView(context: Context, private val listener: Listener) : View(cont
                 startY = event.y
                 lastX = startX
                 lastY = startY
+                moving = false
                 moved = false
                 multiple = false
                 active = true
@@ -60,6 +63,7 @@ class TouchpadView(context: Context, private val listener: Listener) : View(cont
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multiple = true
+                moving = true
                 moved = true
                 lastX = averageX(event)
                 lastY = averageY(event)
@@ -68,12 +72,16 @@ class TouchpadView(context: Context, private val listener: Listener) : View(cont
                 val x = averageX(event)
                 val y = averageY(event)
                 if (abs(x - startX) > slop || abs(y - startY) > slop) moved = true
-                if (moved && (x != lastX || y != lastY)) {
-                    if (event.pointerCount > 1) listener.onScroll((y - lastY) / density)
-                    else listener.onMove((x - lastX) / density, (y - lastY) / density)
+                if (abs(x - startX) > jitter || abs(y - startY) > jitter) moving = true
+                // Until then the last position stays at the start, so held back movement is sent with the first step.
+                if (moving) {
+                    if (x != lastX || y != lastY) {
+                        if (event.pointerCount > 1) listener.onScroll((y - lastY) / density)
+                        else listener.onMove((x - lastX) / density, (y - lastY) / density)
+                    }
+                    lastX = x
+                    lastY = y
                 }
-                lastX = x
-                lastY = y
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 val removed = event.actionIndex

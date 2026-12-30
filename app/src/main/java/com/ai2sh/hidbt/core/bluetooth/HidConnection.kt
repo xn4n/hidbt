@@ -7,7 +7,11 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -31,6 +35,9 @@ object HidConnection {
     private const val RETRY_MS = 700L
     private const val CALLBACK_TIMEOUT_MS = 1500L
     private const val MAX_ATTEMPTS = 5
+    private const val LINK_LOST_MS = 500L
+    private const val KEEP_AWAKE_MS = 10_000L
+    private const val KEEP_AWAKE_STEP_MS = 50L
     private const val KEY_GAP_MS = 5L // Keeps pasted text from overrunning the Bluetooth queue.
 
     var state = State.OFF
@@ -62,7 +69,10 @@ object HidConnection {
     fun start(context: Context) {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         this.adapter = adapter
-        appContext = context.applicationContext
+        if (appContext == null) {
+            appContext = context.applicationContext
+            watchLink(context.applicationContext)
+        }
         foreground = true
         attempts = 0
         if (adapter == null) {
@@ -193,6 +203,35 @@ object HidConnection {
         }
     }
 
+    /**
+     * Some phones do not report the end of a HID connection that this app closed, so the Bluetooth link itself is
+     * watched too. The link can only be reported lost by the system: the broadcast is protected.
+     */
+    private fun watchLink(context: Context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                @Suppress("DEPRECATION")
+                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                if (device == null || device != connected) return
+                if (Build.VERSION.SDK_INT >= 33 && intent.getIntExtra(BluetoothDevice.EXTRA_TRANSPORT,
+                        BluetoothDevice.TRANSPORT_BREDR) == BluetoothDevice.TRANSPORT_LE) return
+                main.removeCallbacks(linkLost)
+                main.postDelayed(linkLost, LINK_LOST_MS) // Leaves time for the normal notice.
+            }
+        }
+        val filter = IntentFilter(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(receiver, filter)
+    }
+
+    /** The link ended without a HID notice. Registering again clears what Android still believes. */
+    private val linkLost = Runnable {
+        if (connected != null) {
+            dropRegistration()
+            retryIn(RETRY_MS)
+        }
+    }
+
     private fun retryIn(delayMs: Long) {
         main.removeCallbacks(retry)
         if (foreground) main.postDelayed(retry, delayMs)
@@ -200,6 +239,7 @@ object HidConnection {
 
     private fun onUnregistered() {
         main.removeCallbacks(retry)
+        main.removeCallbacks(linkLost)
         registering = false
         registered = false
         connected = null
@@ -285,6 +325,7 @@ object HidConnection {
         override fun onConnectionStateChanged(device: BluetoothDevice, newState: Int) {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    main.removeCallbacks(linkLost)
                     connected = device
                     reregisteredToConnect = false
                     if (pairing) {
@@ -348,9 +389,37 @@ object HidConnection {
         sendMotion(x, y, wheel)
     }
 
+    @Volatile private var lastInput = 0L
+    @Volatile private var awake = false
+    private var lastReport = 0L // Sender thread only.
+
+    /**
+     * An idle Bluetooth link sleeps, and the next key then waits for the host to listen again: up to 326 ms was
+     * measured. Repeating the resting keyboard state keeps the link awake while the user is active.
+     */
+    private val keepAwake = object : Runnable {
+        override fun run() {
+            val now = SystemClock.uptimeMillis()
+            if (active == null || now - lastInput > KEEP_AWAKE_MS) {
+                awake = false
+                return
+            }
+            if (now - lastReport >= KEEP_AWAKE_STEP_MS) sendKeyboard(0, 0)
+            sender.postDelayed(this, KEEP_AWAKE_STEP_MS)
+        }
+    }
+
+    private fun onInput() {
+        lastInput = SystemClock.uptimeMillis()
+        if (awake) return
+        awake = true
+        sender.postDelayed(keepAwake, KEEP_AWAKE_STEP_MS)
+    }
+
     /** Presses and releases each key in order. Keys are packed by [HidReports.key]. */
     fun tapKeys(vararg keys: Int) {
         val host = active ?: return
+        onInput()
         sender.post {
             for (i in keys.indices) {
                 if (active != host) return@post // Never finish the text on another host.
@@ -363,6 +432,7 @@ object HidConnection {
 
     fun click(button: Int) {
         if (active == null) return
+        onInput()
         val x: Int
         val y: Int
         val wheel: Int
@@ -387,6 +457,7 @@ object HidConnection {
     /** Relative movement in mouse and wheel steps. Movement is merged while the sender is busy. */
     fun move(x: Float, y: Float, wheel: Float) {
         if (active == null) return
+        onInput()
         synchronized(motionLock) {
             pendingX += x
             pendingY += y
@@ -438,6 +509,7 @@ object HidConnection {
     }
 
     private fun send(host: BluetoothDevice?, id: Int, report: ByteArray) {
+        lastReport = SystemClock.uptimeMillis()
         // sendReport copies the bytes into its IPC call before returning, so the buffers can be reused.
         if (host != null && hid?.sendReport(host, id, report) == false) {
             main.removeCallbacks(checkConnection)
