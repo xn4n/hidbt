@@ -367,14 +367,14 @@ class MainActivity : Activity() {
         val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift", "Fn")
         val keyRows = listOf(
             listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift"),
-            listOf("Home", "Up arrow", "End", "Page Up", "Insert", "Caps Lock"),
-            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "Fn")
+            listOf("Home", "Up arrow", "End", "Page Up", "Delete"),
+            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Fn")
         )
         // Q and W sit under 1 and 2 on a phone keyboard, where - and = are on another page.
         val fnKeys = "1234567890qw".mapIndexed { i, char -> char to "F${i + 1}" }.toMap()
         val shortLabels = mapOf(
             "Up arrow" to "↑", "Down arrow" to "↓", "Left arrow" to "←", "Right arrow" to "→",
-            "Page Up" to "PgUp", "Page Down" to "PgDn", "Insert" to "Ins", "Delete" to "Del", "Caps Lock" to "Caps"
+            "Page Up" to "PgUp", "Page Down" to "PgDn", "Delete" to "Del"
         )
     }
 }

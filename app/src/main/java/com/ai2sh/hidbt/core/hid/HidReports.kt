@@ -14,7 +14,7 @@ object HidReports {
 
     /** Usage codes from the HID Keyboard/Keypad page. */
     val keyUsages = mapOf(
-        "Enter" to 0x28, "Esc" to 0x29, "Backspace" to 0x2A, "Tab" to 0x2B, "Caps Lock" to 0x39, "Insert" to 0x49, "Home" to 0x4A,
+        "Enter" to 0x28, "Esc" to 0x29, "Backspace" to 0x2A, "Tab" to 0x2B, "Home" to 0x4A,
         "Page Up" to 0x4B, "Delete" to 0x4C, "End" to 0x4D, "Page Down" to 0x4E,
         "Right arrow" to 0x4F, "Left arrow" to 0x50, "Down arrow" to 0x51, "Up arrow" to 0x52
     ) + (1..12).associate { "F$it" to 0x39 + it }
