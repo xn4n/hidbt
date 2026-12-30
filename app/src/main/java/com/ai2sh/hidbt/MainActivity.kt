@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
@@ -27,7 +26,6 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import com.ai2sh.hidbt.core.bluetooth.HidConnection
 import com.ai2sh.hidbt.core.hid.HidReports
@@ -68,20 +66,14 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(6), 0)
+            setPadding(dp(2), 0, dp(2), 0) // Lines up with the keys below.
         }
-        header.addView(TextView(this).apply {
-            text = "HIDBT"
-            textSize = 16f
-            setTextColor(colorFg)
-            setTypeface(typeface, Typeface.BOLD)
-        })
         editor = HostInputView(this, object : HostInputView.Listener {
             override fun onText(text: String) = typeText(text)
             override fun onKey(key: String) = shortcut(key)
         })
         header.addView(editor, LinearLayout.LayoutParams(1, 1))
-        header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(10), 0, dp(4), 0) })
+        header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(0, 0, dp(4), 0) })
 
         val mode = ImageButton(this).apply {
             setImageResource(R.drawable.ic_keyboard)
