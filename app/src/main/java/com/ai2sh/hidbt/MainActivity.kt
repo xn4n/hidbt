@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -105,7 +106,8 @@ class MainActivity : Activity() {
         })
         typed = TypedTextView(this).apply {
             setTextColor(colorFg)
-            textSize = 16f
+            textSize = 13f
+            includeFontPadding = false
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(10), 0)
         }
@@ -134,7 +136,7 @@ class MainActivity : Activity() {
         } else {
             root.addView(touchpad, LinearLayout.LayoutParams(-1, 0, 1f))
             val typedRow = typedRow()
-            controls.addView(typedRow, LinearLayout.LayoutParams(-1, dp(44)))
+            controls.addView(typedRow, LinearLayout.LayoutParams(-1, dp(30)))
             root.addView(controls, LinearLayout.LayoutParams(-1, -2))
             // Older versions do not tell whether the keyboard is open, so everything stays visible there.
             if (Build.VERSION.SDK_INT >= 30) keyboardParts = listOf(keys, typedRow)
@@ -291,6 +293,8 @@ class MainActivity : Activity() {
         val preferences = getPreferences(Context.MODE_PRIVATE)
         val eye = ImageButton(this).apply {
             background = keyBackground()
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(0, dp(4), 0, dp(4))
             isFocusable = false
         }
         fun show(revealed: Boolean) {
@@ -305,7 +309,7 @@ class MainActivity : Activity() {
         }
         return LinearLayout(this).apply {
             addView(typed, LinearLayout.LayoutParams(0, -1, 1f))
-            addView(eye, LinearLayout.LayoutParams(dp(56), -1).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            addView(eye, LinearLayout.LayoutParams(dp(44), -1).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
     }
 
