@@ -54,6 +54,17 @@ class MainActivity : Activity() {
             setBackgroundColor(background)
             isFocusableInTouchMode = true
         }
+        status = TextView(this).apply {
+            text = "Disconnected"
+            textSize = 11f
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            setTextColor(Color.rgb(160, 166, 177))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        }
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(6), 0)
@@ -139,15 +150,6 @@ class MainActivity : Activity() {
         }
         shortcuts.addView(more, keyParams())
         controls.addView(shortcuts, LinearLayout.LayoutParams(-1, dp(44)))
-        status = TextView(this).apply {
-            text = "Preview · Bluetooth not connected"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(160, 166, 177))
-            maxLines = 1
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
-        }
-        controls.addView(status, LinearLayout.LayoutParams(-1, dp(24)))
 
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape) {
@@ -224,7 +226,7 @@ class MainActivity : Activity() {
     private fun showStatus(event: String) {
         if (!::status.isInitialized || lastStatus == event) return
         lastStatus = event
-        status.text = "Preview · " + event
+        status.text = "Disconnected · " + event
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
