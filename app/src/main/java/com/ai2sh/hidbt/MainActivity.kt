@@ -25,6 +25,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -44,17 +45,15 @@ class MainActivity : Activity() {
     private val modifierButtons = mutableMapOf<String, Button>()
     private lateinit var editor: HostInputView
     private lateinit var status: Button
-    private lateinit var toggle: Button
     private lateinit var touchpad: TouchpadView
-    private var keyboardRequested = true
     private var keyboardVisible = false
-    private var firstFocus = true
+    private var showKeyboardOnFocus = false
     private var shownState = HidConnection.State.OFF
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        keyboardRequested = savedInstanceState?.getBoolean("keyboardRequested", true) ?: true
+        showKeyboardOnFocus = savedInstanceState?.getBoolean("keyboardRequested", true) ?: true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -84,11 +83,20 @@ class MainActivity : Activity() {
         header.addView(editor, LinearLayout.LayoutParams(1, 1))
         header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(10), 0, dp(4), 0) })
 
-        toggle = actionButton("Keyboard") {
-            val show = if (Build.VERSION.SDK_INT >= 30) !keyboardVisible else !keyboardRequested
-            if (show) showKeyboard() else hideKeyboard()
+        val mode = actionButton("Keyboard ▾") {}
+        mode.contentDescription = "Input mode: Keyboard"
+        mode.setOnClickListener {
+            PopupMenu(this, mode).apply {
+                menu.add("Keyboard").isChecked = true
+                menu.setGroupCheckable(0, true, true)
+                setOnMenuItemClickListener {
+                    // The IME can only open once the menu has given window focus back.
+                    if (hasWindowFocus()) showKeyboard() else showKeyboardOnFocus = true
+                    true
+                }
+            }.show()
         }
-        header.addView(toggle, LinearLayout.LayoutParams(dp(100), dp(44)))
+        header.addView(mode, LinearLayout.LayoutParams(dp(100), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
 
         touchpad = TouchpadView(this, object : TouchpadView.Listener {
@@ -129,19 +137,18 @@ class MainActivity : Activity() {
                 val ime = insets.getInsets(WindowInsets.Type.ime())
                 keyboardVisible = insets.isVisible(WindowInsets.Type.ime())
                 view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
-                toggle.text = if (keyboardVisible) "Hide keys" else "Keyboard"
                 insets
             }
         }
         setContentView(root)
-        if (keyboardRequested) editor.requestFocus() else root.requestFocus()
+        if (showKeyboardOnFocus) editor.requestFocus() else root.requestFocus()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && firstFocus) {
-            firstFocus = false
-            if (keyboardRequested) editor.post { showKeyboard() }
+        if (hasFocus && showKeyboardOnFocus) {
+            showKeyboardOnFocus = false
+            editor.post { showKeyboard() }
         }
         if (!hasFocus) clearModifiers()
     }
@@ -239,22 +246,14 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean("keyboardRequested", if (Build.VERSION.SDK_INT >= 30) keyboardVisible else keyboardRequested)
+        outState.putBoolean("keyboardRequested", Build.VERSION.SDK_INT < 30 || keyboardVisible)
         super.onSaveInstanceState(outState)
     }
 
     private fun showKeyboard() {
-        keyboardRequested = true
         editor.requestFocus()
         if (Build.VERSION.SDK_INT >= 30) editor.windowInsetsController?.show(WindowInsets.Type.ime())
         else imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
-    }
-
-    private fun hideKeyboard() {
-        keyboardRequested = false
-        if (Build.VERSION.SDK_INT >= 30) editor.windowInsetsController?.hide(WindowInsets.Type.ime())
-        else imm.hideSoftInputFromWindow(editor.windowToken, 0)
-        clearModifiers()
     }
 
     /** Three rows of extra keys that scroll sideways together. */
