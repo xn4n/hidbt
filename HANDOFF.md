@@ -1,6 +1,6 @@
 # Handoff
 
-Snapshot: 2026-12-30, after adding the swipeable key panel.
+Snapshot: 2026-12-30, portrait UI approved by the user.
 
 ## State
 
@@ -9,7 +9,8 @@ Snapshot: 2026-12-30, after adding the swipeable key panel.
 - Events end in `MainActivity.showStatus()`, which only remembers the last event. The header always reads "Disconnected".
 - CI builds the debug APK on every push to `main` (artifact `hidbt-debug`). There are no unit tests, so the test task checks nothing yet.
 - Key combinations, press color, swiping and layouts (phone, landscape, tablet) were checked with temporary Robolectric tests, not committed.
-- The user installed the build before the key panel on a phone and was happy with it apart from missing press feedback and the long menu. The key panel has not been tried on a device.
+- The user installed the portrait build with the key panel (`4210421`) on a phone and approved it. Phone model and Android version are not recorded; individual behaviors were not reported one by one.
+- Each CI build is signed with a different debug key, so the old app must be uninstalled before installing a new APK.
 - Portrait was also rendered from 320x569 to 411x891 dp, with and without a simulated IME, at normal and 1.3x font size: no clipped labels.
 
 ## Known issues
@@ -21,10 +22,9 @@ Found by reading the code; not reproduced on a device.
 
 ## Next steps
 
-The user wants portrait finished first (2026-12-30). Landscape will get a different design later; leave its current layout alone until then.
+Portrait comes first, as the user asked (2026-12-30). Landscape will get a different design later; leave its current layout alone until then.
 
-1. Install the new debug APK; check press color, swiping, typing, and show/hide in portrait, and confirm the issues above.
-2. Start v0.1.0 in the project plan: Bluetooth permissions, `BluetoothHidDevice` registration, pairing, then one key press/release and pointer movement on a real host. Check early that the test phone exposes the HID Device profile, since some firmware does not.
+1. Start v0.1.0 in the project plan: Bluetooth permissions, `BluetoothHidDevice` registration, pairing, then one key press/release and pointer movement on a real host. Check early that the test phone exposes the HID Device profile, since some firmware does not.
 
 ## Open decisions
 
