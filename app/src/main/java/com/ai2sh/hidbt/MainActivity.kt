@@ -23,7 +23,6 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
@@ -111,8 +110,7 @@ class MainActivity : Activity() {
         }
         controls.addView(mouse, LinearLayout.LayoutParams(-1, dp(44)))
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val panelWidth = if (landscape) 280 else resources.configuration.screenWidthDp
-        controls.addView(keyPanel(dp(panelWidth)), LinearLayout.LayoutParams(-1, -2))
+        controls.addView(keyPanel(), LinearLayout.LayoutParams(-1, -2))
         if (landscape) {
             val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             body.addView(touchpad, LinearLayout.LayoutParams(0, -1, 1f))
@@ -124,7 +122,7 @@ class MainActivity : Activity() {
                 isVerticalScrollBarEnabled = false
                 addView(controls)
             }
-            body.addView(scroller, LinearLayout.LayoutParams(dp(panelWidth), -1))
+            body.addView(scroller, LinearLayout.LayoutParams(dp(280), -1))
             root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
             root.addView(touchpad, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -256,10 +254,8 @@ class MainActivity : Activity() {
         else imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
     }
 
-    /** Three rows of extra keys that scroll sideways together. */
-    private fun keyPanel(width: Int): View {
-        // Phones show half of the next key as a hint that the panel scrolls; wide screens fit all ten columns.
-        val columnWidth = (width / if (width >= dp(600)) 10f else 6.5f).toInt()
+    /** Three rows of extra keys. F1–F12 are typed with Fn. */
+    private fun keyPanel(): View {
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         keyRows.forEach { keys ->
             val row = LinearLayout(this)
@@ -273,18 +269,11 @@ class MainActivity : Activity() {
                 }
                 button.contentDescription = key
                 if (isModifier) modifierButtons[key] = button
-                row.addView(button, keyParams().apply { this.width = columnWidth - dp(4); weight = 0f })
+                row.addView(button, keyParams())
             }
-            rows.addView(row, LinearLayout.LayoutParams(-2, dp(44)))
+            rows.addView(row, LinearLayout.LayoutParams(-1, dp(44)))
         }
-        return object : HorizontalScrollView(this) {
-            // Show the pressed color immediately instead of waiting to rule out a scroll.
-            override fun shouldDelayChildPressedState() = false
-        }.apply {
-            isFocusable = false
-            isHorizontalScrollBarEnabled = false
-            addView(rows)
-        }
+        return rows
     }
 
     private fun shortcut(key: String) {
@@ -372,9 +361,9 @@ class MainActivity : Activity() {
         val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
         val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift", "Fn")
         val keyRows = listOf(
-            listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift", "F1", "F2", "F3", "F4"),
-            listOf("Home", "Up arrow", "End", "Page Up", "Insert", "Caps Lock", "F5", "F6", "F7", "F8"),
-            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "Fn", "F9", "F10", "F11", "F12")
+            listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift"),
+            listOf("Home", "Up arrow", "End", "Page Up", "Insert", "Caps Lock"),
+            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "Fn")
         )
         // Q and W sit under 1 and 2 on a phone keyboard, where - and = are on another page.
         val fnKeys = "1234567890qw".mapIndexed { i, char -> char to "F${i + 1}" }.toMap()
