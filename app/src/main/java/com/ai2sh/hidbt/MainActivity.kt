@@ -26,9 +26,9 @@ import com.ai2sh.hidbt.ui.TouchpadView
 
 /** Native system IME + touchpad UX prototype. No Bluetooth transport yet. */
 class MainActivity : Activity() {
-    private val background = Color.rgb(18, 19, 21)
+    private val colorBg = Color.rgb(18, 19, 21)
     private val surface = Color.rgb(31, 33, 37)
-    private val foreground = Color.rgb(239, 241, 245)
+    private val colorFg = Color.rgb(239, 241, 245)
     private val accent = Color.rgb(176, 198, 236)
     private val modifiers = linkedSetOf<String>()
     private val modifierButtons = mutableMapOf<String, Button>()
@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(colorBg)
             isFocusableInTouchMode = true
         }
         status = TextView(this).apply {
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "HIDBT"
             textSize = 16f
-            setTextColor(foreground)
+            setTextColor(colorFg)
             setTypeface(typeface, Typeface.BOLD)
         })
         editor = EditText(this).apply {
@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         modifierButtons.forEach { (label, button) ->
             val selected = label in modifiers
             button.isSelected = selected
-            button.setTextColor(if (selected) background else foreground)
+            button.setTextColor(if (selected) colorBg else colorFg)
             button.background = rounded(if (selected) accent else surface, 8)
         }
     }
@@ -241,7 +241,7 @@ class MainActivity : Activity() {
         text = label
         textSize = 12f
         isAllCaps = false
-        setTextColor(foreground)
+        setTextColor(colorFg)
         minWidth = 0
         minimumWidth = 0
         minHeight = 0
