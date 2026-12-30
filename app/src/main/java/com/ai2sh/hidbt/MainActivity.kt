@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -268,7 +269,9 @@ class MainActivity : Activity() {
     }
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
-        textSize = 12f
+        maxLines = 1
+        // 12sp, shrinking only when a label does not fit its key.
+        setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
         isAllCaps = false
         setTextColor(colorFg)
         minWidth = 0
