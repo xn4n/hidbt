@@ -274,8 +274,7 @@ class MainActivity : Activity() {
                 }
                 button.contentDescription = key
                 if (isModifier) modifierButtons[key] = button
-                val columns = if (key == "Delete") 2 else 1
-                row.addView(button, keyParams().apply { this.width = columnWidth * columns - dp(4); weight = 0f })
+                row.addView(button, keyParams().apply { this.width = columnWidth - dp(4); weight = 0f })
             }
             rows.addView(row, LinearLayout.LayoutParams(-2, dp(44)))
         }
@@ -295,6 +294,11 @@ class MainActivity : Activity() {
     }
 
     private fun typeText(text: String) {
+        val fnKey = if ("Fn" in modifiers) fnKeys[text.singleOrNull()?.lowercaseChar()] else null
+        if (fnKey != null) {
+            shortcut(fnKey)
+            return
+        }
         val keys = text.map { HidReports.keyFor(it) }
         val sendable = keys.filter { it != 0 }.toIntArray()
         if (sendable.isNotEmpty()) {
@@ -308,7 +312,7 @@ class MainActivity : Activity() {
         clearModifiers()
     }
 
-    private fun modifierMask() = modifiers.fold(0) { mask, name -> mask or HidReports.modifierBits.getValue(name) }
+    private fun modifierMask() = modifiers.fold(0) { mask, name -> mask or (HidReports.modifierBits[name] ?: 0) } // Fn is local.
 
     private fun clearModifiers() {
         modifiers.clear()
@@ -367,12 +371,14 @@ class MainActivity : Activity() {
         const val POINTER_SPEED = 1.5f // Mouse steps per dp.
         const val SCROLL_STEP_DP = 24f // Finger travel per wheel step.
         val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
-        val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift")
+        val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift", "Fn")
         val keyRows = listOf(
             listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift", "F1", "F2", "F3", "F4"),
             listOf("Home", "Up arrow", "End", "Page Up", "Insert", "Caps Lock", "F5", "F6", "F7", "F8"),
-            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "F9", "F10", "F11", "F12")
+            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "Fn", "F9", "F10", "F11", "F12")
         )
+        // Q and W sit under 1 and 2 on a phone keyboard, where - and = are on another page.
+        val fnKeys = "1234567890qw".mapIndexed { i, char -> char to "F${i + 1}" }.toMap()
         val shortLabels = mapOf(
             "Up arrow" to "↑", "Down arrow" to "↓", "Left arrow" to "←", "Right arrow" to "→",
             "Page Up" to "PgUp", "Page Down" to "PgDn", "Insert" to "Ins", "Delete" to "Del", "Caps Lock" to "Caps"

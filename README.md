@@ -33,7 +33,7 @@ HIDBT uses Kotlin and direct Android SDK APIs. The touchpad uses a native Custom
 
 ## Native Mode
 
-The default screen uses the actual selected Android keyboard, a native touchpad and three rows of extra keys (Esc, Tab, modifiers, navigation, F1–F12) that swipe sideways. Hiding the IME expands the touchpad. Portrait and landscape layouts adapt to available space. Extra keys, pointer movement, clicks, scrolling and text committed by the system keyboard are sent to the connected host; nothing is stored or logged. Text needs a US keyboard layout on the host, and emoji or accented letters cannot be sent.
+The default screen uses the actual selected Android keyboard, a native touchpad and three rows of extra keys (Esc, Tab, modifiers, navigation, F1–F12) that swipe sideways. Fn turns the next 1–9, 0, Q or W typed into F1–F9, F10, F11 or F12. Hiding the IME expands the touchpad. Portrait and landscape layouts adapt to available space. Extra keys, pointer movement, clicks, scrolling and text committed by the system keyboard are sent to the connected host; nothing is stored or logged. Text needs a US keyboard layout on the host, and emoji or accented letters cannot be sent.
 
 ## Roadmap
 
