@@ -172,10 +172,12 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    @SuppressLint("MissingPermission") // A host can only be waiting after permission was granted.
     private fun showConnection() {
         val state = HidConnection.state
         status.text = when (state) {
-            HidConnection.State.OFF, HidConnection.State.READY -> "Connect"
+            HidConnection.State.OFF -> "Connect"
+            HidConnection.State.READY -> HidConnection.waitingHost?.let { "Use ${it.name ?: "this device"}" } ?: "Connect"
             HidConnection.State.STARTING -> "Starting…"
             HidConnection.State.UNAVAILABLE -> "Unavailable"
             HidConnection.State.PAIRING -> "Pairing…"
@@ -214,6 +216,10 @@ class MainActivity : Activity() {
             return
         }
         HidConnection.start(this)
+        HidConnection.waitingHost?.let {
+            HidConnection.select(it)
+            return
+        }
         val devices = adapter.bondedDevices.toList()
         val dialog = AlertDialog.Builder(this)
             .setTitle("Connect to")

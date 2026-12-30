@@ -37,6 +37,9 @@ object HidConnection {
     var onStateChanged: (() -> Unit)? = null
     val hostName: String? get() = active?.name
 
+    /** A host that connected by itself. It gets no input until the user selects it. */
+    val waitingHost: BluetoothDevice? get() = if (state == State.READY) connected else null
+
     private val main = Handler(Looper.getMainLooper())
     private var adapter: BluetoothAdapter? = null
     private var foreground = false
@@ -45,6 +48,7 @@ object HidConnection {
     private var registering = false
     private var registered = false
     private var pairing = false
+    private var reregisteredToConnect = false
     private var selected: BluetoothDevice? = null
     private var connected: BluetoothDevice? = null
 
@@ -65,7 +69,11 @@ object HidConnection {
             onUnregistered()
             return
         }
-        if (registered || registering) return
+        if (registering) return
+        if (registered) {
+            if (!connectionIsStale()) return
+            dropRegistration()
+        }
         main.removeCallbacks(retry)
         val proxy = hid
         if (proxy != null) {
@@ -92,6 +100,7 @@ object HidConnection {
     fun select(device: BluetoothDevice) {
         endPairing()
         selected = device
+        reregisteredToConnect = false
         connectSelected()
     }
 
@@ -126,8 +135,15 @@ object HidConnection {
         update(State.CONNECTING)
         if (current != null) proxy.disconnect(current) // onConnectionStateChanged continues.
         else if (!proxy.connect(device)) {
-            selected = null
-            update(State.READY)
+            if (!reregisteredToConnect) {
+                // Android may have dropped the registration without telling this app.
+                reregisteredToConnect = true
+                dropRegistration()
+                retryIn(RETRY_MS)
+            } else {
+                selected = null
+                update(State.READY)
+            }
         }
     }
 
@@ -148,6 +164,24 @@ object HidConnection {
         registering = proxy.registerApp(sdp, null, null, { main.post(it) }, callback)
         if (!registering) proxy.unregisterApp() // Drops a leftover registration of this app, if that is the cause.
         retryIn(if (registering) CALLBACK_TIMEOUT_MS else RETRY_MS)
+    }
+
+    /** True when this app believes it is connected but Android does not, which happens if a notice was missed. */
+    private fun connectionIsStale(): Boolean {
+        val host = active ?: return false
+        return hid?.getConnectionState(host) != BluetoothProfile.STATE_CONNECTED
+    }
+
+    private fun dropRegistration() {
+        hid?.unregisterApp()
+        onUnregistered()
+    }
+
+    private val checkConnection = Runnable {
+        if (foreground && registered && connectionIsStale()) {
+            dropRegistration()
+            retryIn(RETRY_MS)
+        }
     }
 
     private fun retryIn(delayMs: Long) {
@@ -192,6 +226,11 @@ object HidConnection {
     private val serviceListener = object : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
             main.removeCallbacks(serviceTimeout)
+            if (registered && proxy !== hid) {
+                // A late answer to an earlier request must not replace the connection in use.
+                adapter?.closeProfileProxy(profile, proxy)
+                return
+            }
             hid = proxy as BluetoothHidDevice
             registered = false
             register(proxy)
@@ -226,18 +265,21 @@ object HidConnection {
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     connected = device
+                    reregisteredToConnect = false
                     if (pairing) {
                         endPairing()
                         selected = device
                     }
-                    if (device == selected) connectSelected()
+                    if (device == selected) connectSelected() else onStateChanged?.invoke()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     if (device == connected) connected = null
                     if (device == active) active = null
                     when {
+                        !registered -> Unit
                         device == selected -> update(State.READY)
                         selected != null && connected == null && state == State.CONNECTING -> connectSelected()
+                        else -> onStateChanged?.invoke()
                     }
                 }
             }
@@ -376,6 +418,9 @@ object HidConnection {
 
     private fun send(host: BluetoothDevice?, id: Int, report: ByteArray) {
         // sendReport copies the bytes into its IPC call before returning, so the buffers can be reused.
-        if (host != null) hid?.sendReport(host, id, report)
+        if (host != null && hid?.sendReport(host, id, report) == false) {
+            main.removeCallbacks(checkConnection)
+            main.post(checkConnection)
+        }
     }
 }
