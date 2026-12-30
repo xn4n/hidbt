@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private var keyboardRequested = true
     private var keyboardVisible = false
     private var firstFocus = true
+    private var overflowOpen = false
     private var lastStatus = ""
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
@@ -146,6 +147,8 @@ class MainActivity : Activity() {
                 } else shortcut(it.title.toString())
                 true
             }
+            popup.setOnDismissListener { overflowOpen = false }
+            overflowOpen = true
             popup.show()
         }
         shortcuts.addView(more, keyParams())
@@ -182,7 +185,13 @@ class MainActivity : Activity() {
             firstFocus = false
             if (keyboardRequested) editor.post { showKeyboard() }
         }
-        if (!hasFocus && ::status.isInitialized) clearModifiers()
+        // The overflow popup takes window focus; keep modifiers so they combine with its keys.
+        if (!hasFocus && !overflowOpen && ::status.isInitialized) clearModifiers()
+    }
+
+    override fun onPause() {
+        clearModifiers()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
