@@ -57,7 +57,7 @@ A 0.15 s stroke of 29 dp moved the pointer about 9 px in `f0b31d7` and about 13 
 
 ## Known issues
 
-- **Unregistering while connected can block HID until Bluetooth restarts** (seen with `8205068`): the Bluetooth stack logs `BT-HD deregistering in progress` for every retry and the app shows "Unavailable". `HidService` avoids it by running until the host is disconnected. Force-stopping or uninstalling the app while connected may still trigger it; turn Bluetooth off first.
+- **Unregistering while connected can block HID until Bluetooth restarts** (seen with `8205068`): the Bluetooth stack logs `BT-HD deregistering in progress` for every retry and the app shows "Unavailable". `HidService` avoids it by running until the host is disconnected. Updating the app while connected triggers it (reproduced 2026-12-30); disconnecting in the app first avoids it. Force-stopping or uninstalling while connected may trigger it too. To recover, turn Bluetooth off and on.
 - **The phone does not report a HID disconnect that the app requested** (seen with `f0b31d7`). `HidConnection` therefore watches `ACTION_ACL_DISCONNECTED` and registers again when no HID notice comes within 0.5 seconds.
 - **Changing from an APK built before the fixed signing key** (2026-12-30) needs one uninstall. See [docs/BUILD.md](docs/BUILD.md).
 - **Caps Lock on the host** inverts letter case; the app does not read the host's LED state. Found by reading the code.

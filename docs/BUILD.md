@@ -6,6 +6,6 @@ Open Actions → Android CI → a successful run → Artifacts → hidbt-debug. 
 
 Gradle is provisioned by setup-gradle in CI. A checked-in Gradle Wrapper is still pending (including its binary JAR). Compose will be introduced in a subsequent milestone. The system IME controls its own layout. Drag is pending.
 
-CI signs the APK with one fixed key from the repository secrets `SIGNING_KEY_BASE64` (PKCS #12, alias `hidbt`) and `SIGNING_PASSWORD`, so a new APK installs over the old one. Pull request and local builds have another signature and cannot update it. If the key is lost, every user must uninstall once; the owner keeps a backup outside GitHub.
+CI signs the APK with one fixed key from the repository secrets `SIGNING_KEY_BASE64` (PKCS #12, alias `hidbt`) and `SIGNING_PASSWORD`, so a new APK installs over the old one and keeps the permissions and settings. Disconnect the host in the app before updating; updating while connected blocks HID until Bluetooth restarts. Pull request and local builds have another signature and cannot update it. If the key is lost, every user must uninstall once; the owner keeps a backup outside GitHub.
 
 Physical installation and Bluetooth testing must be done on real hardware.
