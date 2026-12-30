@@ -37,7 +37,7 @@ object HidConnection {
     private const val MAX_ATTEMPTS = 5
     private const val LINK_LOST_MS = 500L
     private const val KEEP_AWAKE_MS = 10_000L
-    private const val KEEP_AWAKE_STEP_MS = 50L
+    private const val KEEP_AWAKE_STEP_MS = 15L // At 50 ms the link still fell asleep at times.
     private const val KEY_GAP_MS = 5L // Keeps pasted text from overrunning the Bluetooth queue.
 
     var state = State.OFF
