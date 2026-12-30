@@ -1,6 +1,6 @@
 # Handoff
 
-Snapshot: 2026-12-30, code on branch `fix/register-result`, not merged. Input works on the user's phone with a MacBook as the host. The iPad is not yet confirmed with these fixes.
+Snapshot: 2026-12-30. Input works on the user's phone with a MacBook as the host. The iPad is not yet confirmed with these fixes.
 
 ## State
 
