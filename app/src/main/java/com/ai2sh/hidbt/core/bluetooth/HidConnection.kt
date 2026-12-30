@@ -1,0 +1,330 @@
+package com.ai2sh.hidbt.core.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHidDevice
+import android.bluetooth.BluetoothHidDeviceAppSdpSettings
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import com.ai2sh.hidbt.core.hid.HidReports
+
+/**
+ * Registers the phone as a Bluetooth keyboard and mouse and sends input to one host.
+ *
+ * Lives for the whole process, so rotation does not drop the connection. Android unregisters the app when it goes to
+ * the background; [start] registers again and returns to the selected host. Call from the main thread, with Bluetooth
+ * permission granted. Input goes only to a host the user selected or paired from this app.
+ */
+@SuppressLint("MissingPermission")
+object HidConnection {
+    enum class State { OFF, STARTING, UNAVAILABLE, READY, PAIRING, CONNECTING, CONNECTED }
+
+    const val PAIRING_SECONDS = 120
+    private const val SERVICE_TIMEOUT_MS = 5000L
+
+    var state = State.OFF
+        private set
+    var onStateChanged: (() -> Unit)? = null
+    val hostName: String? get() = active?.name
+
+    private val main = Handler(Looper.getMainLooper())
+    private var proxyRequested = false
+    private var registering = false
+    private var registered = false
+    private var pairing = false
+    private var selected: BluetoothDevice? = null
+    private var connected: BluetoothDevice? = null
+
+    // Read by the sender thread.
+    @Volatile private var hid: BluetoothHidDevice? = null
+    @Volatile private var active: BluetoothDevice? = null
+
+    fun start(context: Context) {
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null) {
+            update(State.UNAVAILABLE)
+            return
+        }
+        if (!adapter.isEnabled) {
+            onUnregistered()
+            return
+        }
+        if (registered || registering) return
+        val proxy = hid
+        if (proxy != null) {
+            register(proxy)
+            return
+        }
+        update(State.STARTING)
+        // Requested once per process: the system calls the listener again after Bluetooth restarts.
+        if (!proxyRequested) {
+            proxyRequested = adapter.getProfileProxy(context.applicationContext, serviceListener, BluetoothProfile.HID_DEVICE)
+        }
+        // Without HID support the service never connects, and Android reports nothing.
+        main.removeCallbacks(serviceTimeout)
+        main.postDelayed(serviceTimeout, if (proxyRequested) SERVICE_TIMEOUT_MS else 0)
+    }
+
+    fun select(device: BluetoothDevice) {
+        endPairing()
+        selected = device
+        connectSelected()
+    }
+
+    /** Accepts the next host that connects. The caller makes the phone discoverable. */
+    fun pair() {
+        disconnect()
+        pairing = true
+        main.postDelayed(pairingTimeout, PAIRING_SECONDS * 1000L)
+        if (registered) update(State.PAIRING)
+    }
+
+    fun disconnect() {
+        endPairing()
+        releaseAll()
+        selected = null
+        active = null
+        connected?.let { hid?.disconnect(it) }
+        if (registered) update(State.READY)
+    }
+
+    private fun connectSelected() {
+        val device = selected ?: return
+        val proxy = hid
+        val current = connected
+        if (proxy == null || !registered) return // onAppStatusChanged continues.
+        if (current == device) {
+            active = device
+            update(State.CONNECTED)
+            return
+        }
+        active = null
+        update(State.CONNECTING)
+        if (current != null) proxy.disconnect(current) // onConnectionStateChanged continues.
+        else if (!proxy.connect(device)) {
+            selected = null
+            update(State.READY)
+        }
+    }
+
+    private fun register(proxy: BluetoothHidDevice) {
+        update(State.STARTING)
+        val sdp = BluetoothHidDeviceAppSdpSettings(
+            "HIDBT", "Keyboard and touchpad", "HIDBT", BluetoothHidDevice.SUBCLASS1_COMBO, HidReports.descriptor
+        )
+        registering = true
+        if (!proxy.registerApp(sdp, null, null, { main.post(it) }, callback)) {
+            registering = false
+            update(State.UNAVAILABLE)
+        }
+    }
+
+    private fun onUnregistered() {
+        registering = false
+        registered = false
+        connected = null
+        active = null
+        update(State.OFF)
+    }
+
+    private fun endPairing() {
+        pairing = false
+        main.removeCallbacks(pairingTimeout)
+    }
+
+    private fun update(new: State) {
+        state = new
+        onStateChanged?.invoke()
+    }
+
+    private val serviceTimeout = Runnable { if (hid == null && state == State.STARTING) update(State.UNAVAILABLE) }
+    private val pairingTimeout = Runnable {
+        pairing = false
+        if (state == State.PAIRING) update(State.READY)
+    }
+
+    private val serviceListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            main.removeCallbacks(serviceTimeout)
+            hid = proxy as BluetoothHidDevice
+            registered = false
+            register(proxy)
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            hid = null
+            onUnregistered()
+        }
+    }
+
+    private val callback = object : BluetoothHidDevice.Callback() {
+        override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
+            if (!isRegistered) {
+                onUnregistered()
+                return
+            }
+            registering = false
+            registered = true
+            when {
+                selected != null -> connectSelected()
+                pairing -> update(State.PAIRING)
+                else -> update(State.READY)
+            }
+        }
+
+        override fun onConnectionStateChanged(device: BluetoothDevice, newState: Int) {
+            when (newState) {
+                BluetoothProfile.STATE_CONNECTED -> {
+                    connected = device
+                    if (pairing) {
+                        endPairing()
+                        selected = device
+                    }
+                    if (device == selected) connectSelected()
+                }
+                BluetoothProfile.STATE_DISCONNECTED -> {
+                    if (device == connected) connected = null
+                    if (device == active) active = null
+                    when {
+                        device == selected -> update(State.READY)
+                        selected != null && connected == null && state == State.CONNECTING -> connectSelected()
+                    }
+                }
+            }
+        }
+
+        override fun onGetReport(device: BluetoothDevice, type: Byte, id: Byte, bufferSize: Int) {
+            val size = when (id.toInt()) {
+                HidReports.KEYBOARD_ID -> HidReports.KEYBOARD_SIZE
+                HidReports.MOUSE_ID -> HidReports.MOUSE_SIZE
+                else -> 0
+            }
+            // Every key is released right after it is pressed, so the resting state is always empty.
+            if (type == BluetoothHidDevice.REPORT_TYPE_INPUT && size > 0) hid?.replyReport(device, type, id, ByteArray(size))
+            else hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
+        }
+
+        override fun onSetReport(device: BluetoothDevice, type: Byte, id: Byte, data: ByteArray) {
+            hid?.reportError(device, BluetoothHidDevice.ERROR_RSP_SUCCESS) // Acknowledges the keyboard LEDs.
+        }
+    }
+
+    // Reports leave from one thread, in order, so a slow Bluetooth stack cannot block touch handling.
+    private val sender by lazy { Handler(HandlerThread("hid-sender").apply { start() }.looper) }
+    private val keyboardReport = ByteArray(HidReports.KEYBOARD_SIZE)
+    private val mouseReport = ByteArray(HidReports.MOUSE_SIZE)
+    private val motionLock = Any()
+    private var pendingX = 0f
+    private var pendingY = 0f
+    private var pendingWheel = 0f
+    private var motionQueued = false
+    private val sendMotion = Runnable {
+        val x: Int
+        val y: Int
+        val wheel: Int
+        synchronized(motionLock) {
+            motionQueued = false
+            // Whole steps go out; the fraction waits for the next movement.
+            x = pendingX.toInt()
+            y = pendingY.toInt()
+            wheel = pendingWheel.toInt()
+            pendingX -= x
+            pendingY -= y
+            pendingWheel -= wheel
+        }
+        sendMotion(x, y, wheel)
+    }
+
+    fun tapKey(modifiers: Int, usage: Int) {
+        if (active == null) return
+        sender.post {
+            sendKeyboard(modifiers, usage)
+            sendKeyboard(0, 0)
+        }
+    }
+
+    fun click(button: Int) {
+        if (active == null) return
+        val x: Int
+        val y: Int
+        val wheel: Int
+        synchronized(motionLock) {
+            // Movement made before the click must arrive before it, and later movement after it.
+            sender.removeCallbacks(sendMotion)
+            motionQueued = false
+            x = pendingX.toInt()
+            y = pendingY.toInt()
+            wheel = pendingWheel.toInt()
+            pendingX = 0f
+            pendingY = 0f
+            pendingWheel = 0f
+        }
+        sender.post {
+            sendMotion(x, y, wheel)
+            sendMouse(button, 0, 0, 0)
+            sendMouse(0, 0, 0, 0)
+        }
+    }
+
+    /** Relative movement in mouse and wheel steps. Movement is merged while the sender is busy. */
+    fun move(x: Float, y: Float, wheel: Float) {
+        if (active == null) return
+        synchronized(motionLock) {
+            pendingX += x
+            pendingY += y
+            pendingWheel += wheel
+            if (motionQueued) return
+            motionQueued = true
+        }
+        sender.post(sendMotion)
+    }
+
+    fun releaseAll() {
+        if (active == null) return
+        val host = active
+        sender.post {
+            keyboardReport.fill(0)
+            mouseReport.fill(0)
+            send(host, HidReports.KEYBOARD_ID, keyboardReport)
+            send(host, HidReports.MOUSE_ID, mouseReport)
+        }
+    }
+
+    private fun sendMotion(x: Int, y: Int, wheel: Int) {
+        var restX = x
+        var restY = y
+        var restWheel = wheel
+        while (restX != 0 || restY != 0 || restWheel != 0) {
+            val stepX = restX.coerceIn(-127, 127)
+            val stepY = restY.coerceIn(-127, 127)
+            val stepWheel = restWheel.coerceIn(-127, 127)
+            sendMouse(0, stepX, stepY, stepWheel)
+            restX -= stepX
+            restY -= stepY
+            restWheel -= stepWheel
+        }
+    }
+
+    private fun sendKeyboard(modifiers: Int, usage: Int) {
+        keyboardReport[0] = modifiers.toByte()
+        keyboardReport[2] = usage.toByte()
+        send(active, HidReports.KEYBOARD_ID, keyboardReport)
+    }
+
+    private fun sendMouse(buttons: Int, x: Int, y: Int, wheel: Int) {
+        mouseReport[0] = buttons.toByte()
+        mouseReport[1] = x.toByte()
+        mouseReport[2] = y.toByte()
+        mouseReport[3] = wheel.toByte()
+        send(active, HidReports.MOUSE_ID, mouseReport)
+    }
+
+    private fun send(host: BluetoothDevice?, id: Int, report: ByteArray) {
+        // sendReport copies the bytes into its IPC call before returning, so the buffers can be reused.
+        if (host != null) hid?.sendReport(host, id, report)
+    }
+}

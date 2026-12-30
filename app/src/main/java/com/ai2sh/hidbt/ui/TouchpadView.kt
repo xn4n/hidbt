@@ -9,8 +9,15 @@ import android.view.View
 import android.view.ViewConfiguration
 import kotlin.math.abs
 
-/** Local gesture preview. Movement and click events are not sent to a host. */
-class TouchpadView(context: Context, private val onGesture: (String) -> Unit) : View(context) {
+/** Turns touches into relative pointer movement, two-finger scrolling and taps. */
+class TouchpadView(context: Context, private val listener: Listener) : View(context) {
+    interface Listener {
+        /** Distances in dp. */
+        fun onMove(dx: Float, dy: Float)
+        fun onScroll(dy: Float)
+        fun onTap()
+    }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -25,7 +32,7 @@ class TouchpadView(context: Context, private val onGesture: (String) -> Unit) : 
     init {
         isClickable = true
         isFocusable = false
-        contentDescription = "Touchpad preview"
+        contentDescription = "Touchpad"
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -62,7 +69,8 @@ class TouchpadView(context: Context, private val onGesture: (String) -> Unit) : 
                 val y = averageY(event)
                 if (abs(x - startX) > slop || abs(y - startY) > slop) moved = true
                 if (moved && (x != lastX || y != lastY)) {
-                    onGesture(if (event.pointerCount > 1) "Scroll gesture" else "Pointer movement")
+                    if (event.pointerCount > 1) listener.onScroll((y - lastY) / density)
+                    else listener.onMove((x - lastX) / density, (y - lastY) / density)
                 }
                 lastX = x
                 lastY = y
@@ -103,7 +111,7 @@ class TouchpadView(context: Context, private val onGesture: (String) -> Unit) : 
     }
     override fun performClick(): Boolean {
         super.performClick()
-        onGesture("Tap to click")
+        listener.onTap()
         return true
     }
 }

@@ -1,6 +1,6 @@
 # HIDBT — Project Plan
 
-Status: Native UI prototype; Bluetooth implementation pending
+Status: Bluetooth HID proof of concept implemented; physical testing pending
 
 ## 1. Mission and goals
 
@@ -171,4 +171,4 @@ Provisional optimization targets: under 1 ms local input processing, under 30 ms
 - Android Bluetooth permissions: https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
 - GitHub Actions: https://docs.github.com/actions
 
-Native Mode UX preview and CI configuration are committed. Bluetooth implementation, successful APK build verification and physical testing remain pending.
+Native Mode UI, CI and the Bluetooth HID proof of concept are committed. IME-to-HID translation and physical host testing remain pending.

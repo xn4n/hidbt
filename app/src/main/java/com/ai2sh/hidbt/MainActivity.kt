@@ -1,7 +1,14 @@
 package com.ai2sh.hidbt
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -25,9 +32,12 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import com.ai2sh.hidbt.core.bluetooth.HidConnection
+import com.ai2sh.hidbt.core.hid.HidReports
 import com.ai2sh.hidbt.ui.TouchpadView
 
-/** Native system IME + touchpad UX prototype. No Bluetooth transport yet. */
+/** Touchpad, extra keys and system IME. Text typed with the IME is not sent to the host yet. */
 class MainActivity : Activity() {
     private val colorBg = Color.rgb(18, 19, 21)
     private val surface = Color.rgb(31, 33, 37)
@@ -37,13 +47,13 @@ class MainActivity : Activity() {
     private val modifiers = linkedSetOf<String>()
     private val modifierButtons = mutableMapOf<String, Button>()
     private lateinit var editor: EditText
-    private lateinit var status: TextView
+    private lateinit var status: Button
     private lateinit var toggle: Button
     private lateinit var touchpad: TouchpadView
     private var keyboardRequested = true
     private var keyboardVisible = false
     private var firstFocus = true
-    private var lastStatus = ""
+    private var shownState = HidConnection.State.OFF
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,15 +68,8 @@ class MainActivity : Activity() {
             setBackgroundColor(colorBg)
             isFocusableInTouchMode = true
         }
-        status = TextView(this).apply {
-            text = "Disconnected"
-            textSize = 11f
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
-            setTextColor(Color.rgb(160, 166, 177))
-            maxLines = 1
+        status = actionButton("Connect") { openDevices() }.apply {
             ellipsize = android.text.TextUtils.TruncateAt.END
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -97,17 +100,13 @@ class MainActivity : Activity() {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    if (count > 0 || before > 0) {
-                        val label = if (count > 0) "Text edited" else "Text deleted"
-                        showStatus((modifiers + label).joinToString(" + "))
-                        clearModifiers()
-                    }
+                    if (count > 0 || before > 0) clearModifiers()
                 }
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
         header.addView(editor, LinearLayout.LayoutParams(1, 1))
-        header.addView(status, LinearLayout.LayoutParams(0, -1, 1f))
+        header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(10), 0, dp(4), 0) })
 
         toggle = actionButton("Keyboard") {
             val show = if (Build.VERSION.SDK_INT >= 30) !keyboardVisible else !keyboardRequested
@@ -116,11 +115,15 @@ class MainActivity : Activity() {
         header.addView(toggle, LinearLayout.LayoutParams(dp(100), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(48)))
 
-        touchpad = TouchpadView(this) { event -> showStatus(event) }
+        touchpad = TouchpadView(this, object : TouchpadView.Listener {
+            override fun onMove(dx: Float, dy: Float) = HidConnection.move(dx * POINTER_SPEED, dy * POINTER_SPEED, 0f)
+            override fun onScroll(dy: Float) = HidConnection.move(0f, 0f, dy / SCROLL_STEP_DP)
+            override fun onTap() = HidConnection.click(HidReports.BUTTON_LEFT)
+        })
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val mouse = LinearLayout(this)
-        listOf("Left click", "Right click").forEach { label ->
-            mouse.addView(actionButton(label) { showStatus(label) }, keyParams())
+        listOf("Left click" to HidReports.BUTTON_LEFT, "Right click" to HidReports.BUTTON_RIGHT).forEach { (label, button) ->
+            mouse.addView(actionButton(label) { HidConnection.click(button) }, keyParams())
         }
         controls.addView(mouse, LinearLayout.LayoutParams(-1, dp(44)))
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -164,12 +167,99 @@ class MainActivity : Activity() {
             firstFocus = false
             if (keyboardRequested) editor.post { showKeyboard() }
         }
-        if (!hasFocus && ::status.isInitialized) clearModifiers()
+        if (!hasFocus) clearModifiers()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        HidConnection.onStateChanged = ::showConnection
+        if (hasBluetoothPermission()) HidConnection.start(this)
+        showConnection()
     }
 
     override fun onPause() {
         clearModifiers()
+        HidConnection.releaseAll()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        // After rotation the new Activity has already replaced the listener.
+        if (HidConnection.onStateChanged == ::showConnection) HidConnection.onStateChanged = null
+        super.onDestroy()
+    }
+
+    private fun showConnection() {
+        val state = HidConnection.state
+        status.text = when (state) {
+            HidConnection.State.OFF, HidConnection.State.READY -> "Connect"
+            HidConnection.State.STARTING -> "Starting…"
+            HidConnection.State.UNAVAILABLE -> "Unavailable"
+            HidConnection.State.PAIRING -> "Pairing…"
+            HidConnection.State.CONNECTING -> "Connecting…"
+            HidConnection.State.CONNECTED -> HidConnection.hostName ?: "Connected"
+        }
+        if (shownState == HidConnection.State.CONNECTING && state == HidConnection.State.READY) {
+            Toast.makeText(this, "Could not connect. On the other device, remove this phone, then pair it again here.",
+                Toast.LENGTH_LONG).show()
+        }
+        shownState = state
+    }
+
+    private fun hasBluetoothPermission() = Build.VERSION.SDK_INT < 31 ||
+        bluetoothPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    @SuppressLint("MissingPermission") // Checked first.
+    private fun openDevices() {
+        if (!hasBluetoothPermission()) {
+            requestPermissions(bluetoothPermissions, REQUEST_PERMISSION)
+            return
+        }
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter != null && !adapter.isEnabled) {
+            startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE)
+            return
+        }
+        HidConnection.start(this)
+        if (adapter == null || HidConnection.state == HidConnection.State.UNAVAILABLE) {
+            AlertDialog.Builder(this)
+                .setTitle("Bluetooth keyboard unavailable")
+                .setMessage("This phone did not let HIDBT act as a Bluetooth keyboard. It may not support this, or another app may be using it.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val devices = adapter.bondedDevices.toList()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Connect to")
+            .setItems((devices.map { it.name ?: "Unnamed device" } + "Pair a new device").toTypedArray()) { _, index ->
+                if (index < devices.size) HidConnection.select(devices[index])
+                else startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                    .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, HidConnection.PAIRING_SECONDS), REQUEST_DISCOVERABLE)
+            }
+            .setNegativeButton("Cancel", null)
+        if (HidConnection.state == HidConnection.State.CONNECTED) {
+            dialog.setNeutralButton("Disconnect") { _, _ -> HidConnection.disconnect() }
+        }
+        dialog.show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_PERMISSION || grantResults.isEmpty()) return
+        if (hasBluetoothPermission()) openDevices()
+        else Toast.makeText(this, "Allow Nearby devices for HIDBT in Android settings to connect.", Toast.LENGTH_LONG).show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode == RESULT_CANCELED) return
+        if (requestCode == REQUEST_ENABLE) openDevices()
+        if (requestCode == REQUEST_DISCOVERABLE) {
+            HidConnection.pair()
+            Toast.makeText(this, "On the other device, open Bluetooth settings and choose this phone.", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -224,7 +314,8 @@ class MainActivity : Activity() {
     }
 
     private fun shortcut(key: String) {
-        showStatus((modifiers + key).joinToString(" + "))
+        val modifierMask = modifiers.fold(0) { mask, name -> mask or HidReports.modifierBits.getValue(name) }
+        HidConnection.tapKey(modifierMask, HidReports.keyUsages.getValue(key))
         clearModifiers()
     }
 
@@ -239,12 +330,6 @@ class MainActivity : Activity() {
             button.isSelected = selected
             button.setTextColor(if (selected) colorBg else colorFg)
         }
-    }
-
-    private fun showStatus(event: String) {
-        if (!::status.isInitialized || lastStatus == event) return
-        lastStatus = event
-        // Preview events stay local; the header reports connection status only.
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -285,6 +370,12 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val REQUEST_PERMISSION = 1
+        const val REQUEST_ENABLE = 2
+        const val REQUEST_DISCOVERABLE = 3
+        const val POINTER_SPEED = 1.5f // Mouse steps per dp.
+        const val SCROLL_STEP_DP = 24f // Finger travel per wheel step.
+        val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
         val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift")
         val keyRows = listOf(
             listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift", "F1", "F2", "F3", "F4"),
