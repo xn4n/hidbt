@@ -21,8 +21,9 @@ The first stable release must provide a fullscreen keyboard and touchpad. Gamepa
 | --- | --- |
 | Application ID / namespace | com.ai2sh.hidbt |
 | Minimum SDK | API 28 |
-| Language | Kotlin |
-| UI | Jetpack Compose, Material 3 |
+| Language | Kotlin, native Android SDK |
+| Input UI | Native Android Custom View / Canvas, MotionEvent |
+| Secondary UI | Jetpack Compose, Material 3 |
 | Architecture | Modular single app, MVVM, StateFlow |
 | Preferences | DataStore |
 | Bluetooth | Android BluetoothHidDevice, Classic HID |
@@ -48,6 +49,17 @@ Keep the transport independent of UI. Register a composite keyboard/mouse descri
 
 Proposed report IDs: 0x01 keyboard, 0x02 mouse, 0x03 future gamepad, 0x04 optional consumer control. IDs are local design choices. Implement report and boot protocol handling as appropriate; validate descriptor/report lengths and host behavior. Adding gamepad capabilities may require re-registration or re-pairing.
 
+### Performance-first implementation
+
+- Use Kotlin on ART and direct Android SDK APIs. No Flutter, React Native, WebView or JavaScript runtime.
+- Render keyboard, touchpad and future gamepad with native Custom Views and Canvas. Use Compose for settings and device management.
+- Process MotionEvent pointer IDs directly, including cancellation and simultaneous touches. Avoid allocations and unnecessary recompositions on the input hot path.
+- Use bounded, serialized report dispatch off the UI thread where profiling warrants it. Preserve key/button transitions and ordering; coalesce relative pointer movement only when safe, retaining accumulated deltas.
+- Reuse report buffers only when ownership and API copying semantics make it safe; never mutate an in-flight report.
+- Use R8 for release optimization and evaluate Baseline Profiles with measurements.
+- Avoid JNI/NDK (C++ or Rust) unless profiling demonstrates a concrete bottleneck. Kotlin is chosen for direct SDK access and maintainability, not a claim that it is inherently faster than Java.
+- Provide accessibility semantics for custom-drawn controls and test touch targets across screen sizes.
+
 ### Proposed source layout
 
     app/src/main/java/com/ai2sh/hidbt/
@@ -68,9 +80,9 @@ Add feature/gamepad only when the expansion begins.
 
 ## 5. User experience
 
-Keyboard: immersive fullscreen landscape, responsive QWERTY layout, number row, arrows, Ctrl/Shift/Alt/Super (Command on Apple hosts), no large input preview, minimal connection indicator and settings access.
+Keyboard: native Custom View/Canvas, immersive fullscreen landscape, responsive QWERTY layout, number row, arrows, Ctrl/Shift/Alt/Super (Command on Apple hosts), no large input preview, minimal connection indicator and settings access.
 
-Touchpad: fullscreen pointer surface, tap to click, two-finger scrolling, left/middle/right buttons, drag and adjustable sensitivity. Gestures are processed locally and translated to standard relative mouse reports, not native precision-trackpad gestures.
+Touchpad: native Custom View/Canvas, fullscreen pointer surface, tap to click, two-finger scrolling, left/middle/right buttons, drag and adjustable sensitivity. Gestures are processed locally and translated to standard relative mouse reports, not native precision-trackpad gestures.
 
 Connection screen: explicit host selection, permission and capability checks, discoverability/pairing flow and actionable error states. Never send input to an unselected host. Release active input before mode changes where possible; reset state on disconnect, cancellation and reconnect.
 
@@ -89,13 +101,13 @@ Connection screen: explicit host selection, permission and capability checks, di
 - [ ] Verify first key press/release and pointer movement on physical host.
 
 ### v0.2.0 — Keyboard
-- [ ] Immersive landscape layout and responsive keys.
+- [ ] Native Custom View/Canvas immersive landscape layout and responsive keys.
 - [ ] Multi-touch, modifier combinations and key release/cancellation.
 - [ ] Function keys, arrows and key repeat.
 - [ ] Validate shortcuts and host keyboard layout behavior.
 
 ### v0.3.0 — Touchpad
-- [ ] Relative pointer movement and sensitivity.
+- [ ] Native MotionEvent processing, relative pointer movement and sensitivity.
 - [ ] Mouse buttons, tap, scrolling and dragging.
 - [ ] Switch keyboard/touchpad without reconnecting where supported.
 - [ ] Validate gesture cancellation and button release.
@@ -137,7 +149,7 @@ No INTERNET permission, analytics, advertising, accounts or persistent keystroke
 - Disconnect, cancellation and mode switches do not leave stuck input in reproducible tests.
 - CI successfully produces an installable APK; release builds use a consistent signing identity.
 
-Provisional optimization targets: under 30 ms end-to-end input latency, under 10 MB optimized APK, 60 FPS on capable devices, and under 5 seconds reconnect under favorable conditions. These are aspirational, not measured guarantees.
+Provisional optimization targets: under 1 ms local input processing, under 30 ms end-to-end input latency, under 10 MB optimized APK, 60–120 FPS on capable devices, and under 5 seconds reconnect under favorable conditions. Measure latency distributions on physical devices and distinguish local processing from Bluetooth and host latency. These are aspirational, not measured guarantees.
 
 ## 10. Risks and open decisions
 
