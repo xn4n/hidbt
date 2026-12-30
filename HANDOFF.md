@@ -1,6 +1,6 @@
 # Handoff
 
-Snapshot: 2026-12-30, registration now retries after an intermittent "Unavailable" on the user's phone.
+Snapshot: 2026-12-30, connection recovery reworked after the user reported lost input.
 
 ## State
 
@@ -10,9 +10,10 @@ Snapshot: 2026-12-30, registration now retries after an intermittent "Unavailabl
 - `HostInputView` asks for the visible-password input type so keyboards commit letter by letter. The cost is no autocorrect, suggestions or glide typing. If a keyboard composes anyway, the text is sent only when committed.
 - Text is mapped for a US host layout. Characters without a key (emoji, accents) are skipped and the user is told.
 - `HidConnection` retries registration up to 10 times, about 7 seconds, and first drops any leftover registration of its own. After that it shows "Unavailable" and the next start uses a new service connection.
+- On resume and after a failed report, `HidConnection` asks Android whether the host is really connected and registers again if not.
 - The user wants no unneeded buttons. Caps Lock and Insert were removed on purpose; Shift stays for combinations such as Shift+Tab and Shift+arrows.
 - The keyboard icon in the header is an input mode menu; Keyboard is the only mode for now, as the user asked, and choosing it opens the IME. The IME is closed with Back.
-- Input goes only to a host chosen in the dialog or one that connects during the 120-second pairing window. Another host that connects by itself receives nothing.
+- Input goes only to a host chosen in the dialog or one that connects during the 120-second pairing window. Another host that connects by itself receives nothing until the user taps the "Use <name>" button.
 
 ## Verification
 
@@ -23,6 +24,7 @@ Snapshot: 2026-12-30, registration now retries after an intermittent "Unavailabl
 
 ## Known issues
 
+- **Touchpad and keyboard stopped working** on the user's phone with build `7d151a4`. The cause is not confirmed. Fixed since, on suspicion: stale connections after a missed notice, a self-connected host being ignored silently, and late service answers replacing a working connection. Needs confirmation on the phone.
 - **Intermittent "Unavailable"** was reported on the user's phone with build `734998a` or older. The likely cause is that one refused registration was treated as final; the retry is tested only with a fake service, so confirm it on the phone.
 
 Found by reading the code; not reproduced on a device.

@@ -44,7 +44,8 @@ object HidConnection {
     private var adapter: BluetoothAdapter? = null
     private var foreground = false
     private var attempts = 0
-    private var proxyRequested = false
+    private var serviceListener: ServiceListener? = null
+    private var serviceTimedOut = false
     private var registering = false
     private var registered = false
     private var pairing = false
@@ -81,13 +82,17 @@ object HidConnection {
             return
         }
         update(State.STARTING)
-        // Requested once per process: the system calls the listener again after Bluetooth restarts.
-        if (!proxyRequested) {
-            proxyRequested = adapter.getProfileProxy(context.applicationContext, serviceListener, BluetoothProfile.HID_DEVICE)
+        // Requested once: the system calls the same listener again after Bluetooth restarts.
+        var requested = true
+        if (serviceListener == null || serviceTimedOut) {
+            val listener = ServiceListener()
+            serviceListener = listener
+            serviceTimedOut = false
+            requested = adapter.getProfileProxy(context.applicationContext, listener, BluetoothProfile.HID_DEVICE)
         }
         // Without HID support the service never connects, and Android reports nothing.
         main.removeCallbacks(serviceTimeout)
-        main.postDelayed(serviceTimeout, if (proxyRequested) SERVICE_TIMEOUT_MS else 0)
+        main.postDelayed(serviceTimeout, if (requested) SERVICE_TIMEOUT_MS else 0)
     }
 
     /** Stops retrying while the app is not visible; Android refuses registration then. */
@@ -151,7 +156,7 @@ object HidConnection {
         if (attempts >= MAX_ATTEMPTS) {
             // Start from a new service connection next time.
             hid = null
-            proxyRequested = false
+            serviceListener = null
             adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
             update(State.UNAVAILABLE)
             return
@@ -214,7 +219,7 @@ object HidConnection {
     }
     private val serviceTimeout = Runnable {
         if (hid == null && state == State.STARTING) {
-            proxyRequested = false
+            serviceTimedOut = true
             update(State.UNAVAILABLE)
         }
     }
@@ -223,20 +228,22 @@ object HidConnection {
         if (state == State.PAIRING) update(State.READY)
     }
 
-    private val serviceListener = object : BluetoothProfile.ServiceListener {
+    /** One per request, so a late answer to an earlier request cannot disturb the connection in use. */
+    private class ServiceListener : BluetoothProfile.ServiceListener {
         override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
-            main.removeCallbacks(serviceTimeout)
-            if (registered && proxy !== hid) {
-                // A late answer to an earlier request must not replace the connection in use.
+            if (this !== serviceListener) {
                 adapter?.closeProfileProxy(profile, proxy)
                 return
             }
+            main.removeCallbacks(serviceTimeout)
+            serviceTimedOut = false
             hid = proxy as BluetoothHidDevice
             registered = false
             register(proxy)
         }
 
         override fun onServiceDisconnected(profile: Int) {
+            if (this !== serviceListener) return
             hid = null
             onUnregistered()
         }
