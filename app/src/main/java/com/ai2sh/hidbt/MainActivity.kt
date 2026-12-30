@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var touchpad: TouchpadView
     private lateinit var typed: TypedTextView
     private var keyboardVisible = false
+    private var keyboardParts = emptyList<View>() // Shown only together with the system keyboard.
     private var showKeyboardOnFocus = false
     private var shownState = HidConnection.State.OFF
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -115,7 +116,8 @@ class MainActivity : Activity() {
         }
         controls.addView(mouse, LinearLayout.LayoutParams(-1, dp(44)))
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        controls.addView(keyPanel(), LinearLayout.LayoutParams(-1, -2))
+        val keys = keyPanel()
+        controls.addView(keys, LinearLayout.LayoutParams(-1, -2))
         if (landscape) {
             val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             body.addView(touchpad, LinearLayout.LayoutParams(0, -1, 1f))
@@ -131,15 +133,24 @@ class MainActivity : Activity() {
             root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
             root.addView(touchpad, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(typedRow(), LinearLayout.LayoutParams(-1, dp(44)))
+            val typedRow = typedRow()
+            controls.addView(typedRow, LinearLayout.LayoutParams(-1, dp(44)))
             root.addView(controls, LinearLayout.LayoutParams(-1, -2))
+            // Older versions do not tell whether the keyboard is open, so everything stays visible there.
+            if (Build.VERSION.SDK_INT >= 30) keyboardParts = listOf(keys, typedRow)
         }
 
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener { view, insets ->
                 val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val ime = insets.getInsets(WindowInsets.Type.ime())
+                val wasVisible = keyboardVisible
                 keyboardVisible = insets.isVisible(WindowInsets.Type.ime())
+                keyboardParts.forEach { it.visibility = if (keyboardVisible) View.VISIBLE else View.GONE }
+                if (wasVisible && !keyboardVisible) {
+                    clearModifiers() // Their buttons may be hidden now.
+                    typed.clear()
+                }
                 view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
                 insets
             }
