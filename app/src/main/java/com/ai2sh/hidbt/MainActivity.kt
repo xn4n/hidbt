@@ -197,7 +197,7 @@ class MainActivity : Activity() {
     @SuppressLint("MissingPermission") // Checked first.
     private fun openDevices() {
         if (!hasBluetoothPermission()) {
-            requestPermissions(bluetoothPermissions, REQUEST_PERMISSION)
+            requestPermissions(bluetoothPermissions + notificationPermission, REQUEST_PERMISSION)
             return
         }
         val adapter = getSystemService(BluetoothManager::class.java)?.adapter
@@ -369,6 +369,9 @@ class MainActivity : Activity() {
         const val POINTER_SPEED = 1.5f // Mouse steps per dp.
         const val SCROLL_STEP_DP = 24f // Finger travel per wheel step.
         val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+        // Optional: without it the connection still works, but its notification is hidden.
+        val notificationPermission =
+            if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
         val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift", "Fn")
         val keyRows = listOf(
             listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift"),

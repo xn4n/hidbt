@@ -6,7 +6,7 @@ Snapshot: 2026-12-30. **Touchpad and keyboard input did not work on the user's p
 
 - Implemented: portrait UI (approved by the user on a phone), Bluetooth permissions, HID registration, pairing, host selection, extra keys with modifiers, pointer movement, tap and button clicks, two-finger scrolling, text from the system IME, one-shot Fn (1–9, 0, Q, W become F1–F12).
 - Not implemented: drag, middle click, key repeat, a modifier pressed alone, modifiers with mouse clicks, settings, committed unit tests, Gradle Wrapper.
-- `HidConnection` is a process-wide object, so rotation keeps the connection. Android unregisters HID apps in the background; returning to the app registers again and reconnects to the selected host. The selection is not saved across process restarts.
+- `HidConnection` is a process-wide object, so rotation keeps the connection. Android unregisters HID apps in the background unless they run a foreground service, so `HidService` runs while a host is connected. Its notification has a Disconnect button, and swiping the app away also disconnects. After an unregistration, returning to the app registers again and reconnects to the selected host. The selection is not saved across process restarts.
 - `HostInputView` asks for the visible-password input type so keyboards commit letter by letter. The cost is no autocorrect, suggestions or glide typing. If a keyboard composes anyway, the text is sent only when committed.
 - Text is mapped for a US host layout. Characters without a key (emoji, accents) are skipped and the user is told.
 - `HidConnection` waits 1.5 seconds for Android to confirm registration, then drops any leftover registration of its own and retries, up to 5 times. It ignores the result of `registerApp()`, see the input bug below. After that it shows "Unavailable" and the next start uses a new service connection.
@@ -39,6 +39,8 @@ The user also typed a message on the MacBook with Gboard on the phone (reported 
 **Not verified:** clicks and scrolling individually, reconnecting after the app was in the background, and the iPad.
 
 ## Known issues
+
+- **Unregistering while connected can block HID until Bluetooth restarts** (seen on the user's phone with `8205068`): after switching apps, the Bluetooth stack logged `BT-HD deregistering in progress` for every retry and the app showed "Unavailable". `HidService` avoids it by staying until the host is disconnected; not yet verified on the phone. Force-stopping the app while connected may still trigger it.
 
 - **Typing is slow** (reported by the user, MacBook host, Gboard). Cause unknown. Seen in logcat: 5 seconds after connecting, Android put the link into sniff (power saving) mode, and it set sniff subrating with a maximum latency of 0x168 slots (225 ms). The iPad was connected to the phone at the same time. Neither is proven to be the cause.
 

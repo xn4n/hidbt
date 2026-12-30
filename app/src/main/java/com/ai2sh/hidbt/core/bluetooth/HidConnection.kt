@@ -18,10 +18,11 @@ import com.ai2sh.hidbt.core.hid.HidReports
  * Registers the phone as a Bluetooth keyboard and mouse and sends input to one host.
  *
  * Lives for the whole process, so rotation does not drop the connection. Android unregisters the app when it goes to
- * the background; [start] registers again and returns to the selected host. Registration can be refused while Android
+ * the background unless [HidService] runs, which this object keeps running while a host is connected; [start]
+ * registers again and returns to the selected host. Registration can be refused while Android
  * is still clearing an earlier one, so it is retried. Call from the main thread, with Bluetooth permission granted. Input goes only to a host the user selected or paired from this app.
  */
-@SuppressLint("MissingPermission")
+@SuppressLint("MissingPermission", "StaticFieldLeak") // Only the application context is kept.
 object HidConnection {
     enum class State { OFF, STARTING, UNAVAILABLE, READY, PAIRING, CONNECTING, CONNECTED }
 
@@ -41,6 +42,7 @@ object HidConnection {
     val waitingHost: BluetoothDevice? get() = if (state == State.READY) connected else null
 
     private val main = Handler(Looper.getMainLooper())
+    private var appContext: Context? = null
     private var adapter: BluetoothAdapter? = null
     private var foreground = false
     private var attempts = 0
@@ -60,6 +62,7 @@ object HidConnection {
     fun start(context: Context) {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         this.adapter = adapter
+        appContext = context.applicationContext
         foreground = true
         attempts = 0
         if (adapter == null) {
@@ -211,6 +214,14 @@ object HidConnection {
 
     private fun update(new: State) {
         state = new
+        notifyChanged()
+    }
+
+    private fun notifyChanged() {
+        // Kept until the host is really gone: on Android 13 unregistering while connected can block every later
+        // registration until Bluetooth restarts.
+        val needed = connected != null || state == State.CONNECTING || state == State.CONNECTED
+        appContext?.let { HidService.sync(it, needed) }
         onStateChanged?.invoke()
     }
 
@@ -280,7 +291,7 @@ object HidConnection {
                         endPairing()
                         selected = device
                     }
-                    if (device == selected) connectSelected() else onStateChanged?.invoke()
+                    if (device == selected) connectSelected() else notifyChanged()
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     if (device == connected) connected = null
@@ -289,7 +300,7 @@ object HidConnection {
                         !registered -> Unit
                         device == selected -> update(State.READY)
                         selected != null && connected == null && state == State.CONNECTING -> connectSelected()
-                        else -> onStateChanged?.invoke()
+                        else -> notifyChanged()
                     }
                 }
             }
