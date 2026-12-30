@@ -1,10 +1,11 @@
 # Handoff
 
-Snapshot: 2026-12-30, code at `b03ad0e` on branch `fix/register-result`, not merged. Input works on the user's phone with a MacBook as the host. The iPad is not yet confirmed with these fixes.
+Snapshot: 2026-12-30, code on branch `fix/register-result`, not merged. Input works on the user's phone with a MacBook as the host. The iPad is not yet confirmed with these fixes.
 
 ## State
 
 - Implemented: portrait UI (approved by the user on a phone), Bluetooth permissions, HID registration, pairing, host selection, extra keys with modifiers, pointer movement, tap and button clicks, two-finger scrolling, text from the system IME, one-shot Fn (1–9, 0, Q, W become F1–F12).
+- `TypedTextView` (portrait only) shows the text just sent, in memory only. The user asked for a plain eye button to show or hide it; it starts visible and only that choice is saved. It empties 5 seconds after the last key, on Enter, on keys that can move the host's cursor, on disconnect and when leaving the app.
 - Not implemented: drag, middle click, key repeat, a modifier pressed alone, modifiers with mouse clicks, settings, committed unit tests, Gradle Wrapper.
 - `HidConnection` is a process-wide object, so rotation keeps the connection. Android unregisters HID apps in the background unless they run a foreground service, so `HidService` runs while a host is connected. Its notification has a Disconnect button, and swiping the app away also disconnects. After an unregistration, returning to the app registers again and reconnects to the selected host. The selection is not saved across process restarts.
 - `HostInputView` asks for the visible-password input type so keyboards commit letter by letter. The cost is no autocorrect, suggestions or glide typing. If a keyboard composes anyway, the text is sent only when committed.

@@ -31,6 +31,7 @@ import com.ai2sh.hidbt.core.bluetooth.HidConnection
 import com.ai2sh.hidbt.core.hid.HidReports
 import com.ai2sh.hidbt.ui.HostInputView
 import com.ai2sh.hidbt.ui.TouchpadView
+import com.ai2sh.hidbt.ui.TypedTextView
 
 /** Touchpad, extra keys and system IME, all sent to the connected host. */
 class MainActivity : Activity() {
@@ -44,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var editor: HostInputView
     private lateinit var status: Button
     private lateinit var touchpad: TouchpadView
+    private lateinit var typed: TypedTextView
     private var keyboardVisible = false
     private var showKeyboardOnFocus = false
     private var shownState = HidConnection.State.OFF
@@ -100,6 +102,12 @@ class MainActivity : Activity() {
             override fun onScroll(dy: Float) = HidConnection.move(0f, 0f, dy / SCROLL_STEP_DP)
             override fun onTap() = HidConnection.click(HidReports.BUTTON_LEFT)
         })
+        typed = TypedTextView(this).apply {
+            setTextColor(colorFg)
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+        }
         val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val mouse = LinearLayout(this)
         listOf("Left click" to HidReports.BUTTON_LEFT, "Right click" to HidReports.BUTTON_RIGHT).forEach { (label, button) ->
@@ -123,6 +131,7 @@ class MainActivity : Activity() {
             root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
             root.addView(touchpad, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(typedRow(), LinearLayout.LayoutParams(-1, dp(44)))
             root.addView(controls, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -156,6 +165,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        typed.clear()
         clearModifiers()
         HidConnection.releaseAll()
         super.onPause()
@@ -175,6 +185,7 @@ class MainActivity : Activity() {
     @SuppressLint("MissingPermission") // A host can only be waiting after permission was granted.
     private fun showConnection() {
         val state = HidConnection.state
+        if (state != HidConnection.State.CONNECTED) typed.clear()
         status.text = when (state) {
             HidConnection.State.OFF -> "Connect"
             HidConnection.State.READY -> HidConnection.waitingHost?.let { "Use ${it.name ?: "this device"}" } ?: "Connect"
@@ -264,6 +275,29 @@ class MainActivity : Activity() {
         else imm.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
     }
 
+    /** The text just typed, with an eye button that shows or hides it. Only the choice is saved, never the text. */
+    private fun typedRow(): View {
+        val preferences = getPreferences(Context.MODE_PRIVATE)
+        val eye = ImageButton(this).apply {
+            background = keyBackground()
+            isFocusable = false
+        }
+        fun show(revealed: Boolean) {
+            typed.revealed = revealed
+            eye.setImageResource(if (revealed) R.drawable.ic_eye else R.drawable.ic_eye_off)
+            eye.contentDescription = if (revealed) "Hide typed text" else "Show typed text"
+        }
+        show(preferences.getBoolean(SHOW_TYPED, true))
+        eye.setOnClickListener {
+            show(!typed.revealed)
+            preferences.edit().putBoolean(SHOW_TYPED, typed.revealed).apply()
+        }
+        return LinearLayout(this).apply {
+            addView(typed, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(eye, LinearLayout.LayoutParams(dp(56), -1).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+        }
+    }
+
     /** Three rows of extra keys. F1–F12 are typed with Fn. */
     private fun keyPanel(): View {
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -287,6 +321,8 @@ class MainActivity : Activity() {
     }
 
     private fun shortcut(key: String) {
+        // Other keys can move the cursor or change the text on the host, so the line would no longer match it.
+        if (key == "Backspace" && modifierMask() == 0) typed.deleteLast() else typed.clear()
         HidConnection.tapKeys(HidReports.key(modifierMask(), HidReports.keyUsages.getValue(key)))
         clearModifiers()
     }
@@ -303,6 +339,9 @@ class MainActivity : Activity() {
             // Selected modifiers belong to the first key only.
             sendable[0] = sendable[0] or HidReports.key(modifierMask(), 0)
             HidConnection.tapKeys(*sendable)
+            if (HidConnection.state == HidConnection.State.CONNECTED) {
+                sendable.forEach { key -> HidReports.charFor(key)?.let(typed::add) ?: typed.clear() }
+            }
         }
         if (sendable.size < keys.size && HidConnection.state == HidConnection.State.CONNECTED) {
             Toast.makeText(this, "Some characters, such as emoji and accented letters, cannot be sent.", Toast.LENGTH_SHORT).show()
@@ -366,6 +405,7 @@ class MainActivity : Activity() {
         const val REQUEST_PERMISSION = 1
         const val REQUEST_ENABLE = 2
         const val REQUEST_DISCOVERABLE = 3
+        const val SHOW_TYPED = "showTypedText"
         const val POINTER_SPEED = 1.5f // Mouse steps per dp.
         const val SCROLL_STEP_DP = 24f // Finger travel per wheel step.
         val bluetoothPermissions = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)

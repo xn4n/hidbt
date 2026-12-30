@@ -38,6 +38,9 @@ object HidReports {
         else -> 0
     }
 
+    /** The character a packed [key] types on a US layout, or null for any other key. */
+    fun charFor(key: Int): Char? = (' '..'~').firstOrNull { keyFor(it) == key }
+
     /** Packs modifiers and a usage code into one value. */
     fun key(modifiers: Int, usage: Int) = (modifiers shl 8) or usage
 
