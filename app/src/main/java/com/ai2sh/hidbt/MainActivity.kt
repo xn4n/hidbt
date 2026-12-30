@@ -64,7 +64,6 @@ class MainActivity : Activity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, dp(6), 0)
@@ -76,11 +75,12 @@ class MainActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         })
         editor = EditText(this).apply {
-            hint = "Type here"
-            contentDescription = "Local keyboard preview input"
+            // Keep a real, attached editor for the system IME without drawing a text field.
+            alpha = 0f
+            isCursorVisible = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isFocusableInTouchMode = true
             textSize = 14f
-            setTextColor(foreground)
-            setHintTextColor(Color.rgb(155, 161, 172))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -88,8 +88,8 @@ class MainActivity : Activity() {
                 EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_ENTER_ACTION
             isSaveEnabled = false
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setPadding(dp(8), 0, dp(8), 0)
-            background = rounded(surface, 8)
+            setPadding(0, 0, 0, 0)
+            background = null
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -102,9 +102,9 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: Editable?) = Unit
             })
         }
-        header.addView(editor, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-            marginStart = dp(10); marginEnd = dp(6)
-        })
+        header.addView(editor, LinearLayout.LayoutParams(1, 1))
+        header.addView(status, LinearLayout.LayoutParams(0, -1, 1f))
+
         toggle = actionButton("Keyboard") {
             val show = if (Build.VERSION.SDK_INT >= 30) !keyboardVisible else !keyboardRequested
             if (show) showKeyboard() else hideKeyboard()
@@ -226,7 +226,7 @@ class MainActivity : Activity() {
     private fun showStatus(event: String) {
         if (!::status.isInitialized || lastStatus == event) return
         lastStatus = event
-        status.text = "Disconnected · " + event
+        // Preview events stay local; the header reports connection status only.
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
