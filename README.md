@@ -23,9 +23,13 @@ HIDBT is a planned native Android application that transforms a compatible Andro
 | Platform | Android |
 | Minimum SDK | API 28 (Android 9) |
 | Transport | Bluetooth Classic HID |
-| Stack | Kotlin, Jetpack Compose, Gradle |
+| Stack | Native Kotlin, Android Custom View / Canvas, Jetpack Compose, Gradle |
 | Distribution | APK via GitHub Actions and Releases |
 | Status | Planning |
+
+## Native performance
+
+HIDBT uses Kotlin and direct Android SDK APIs. Input surfaces use native Custom Views, Canvas and MotionEvent; Jetpack Compose is reserved for settings and device management. The input engine minimizes allocations, preserves report ordering and avoids blocking the UI thread. No Flutter, React Native, WebView or JavaScript runtime. JNI/NDK is not required unless profiling demonstrates a need.
 
 ## Roadmap
 
