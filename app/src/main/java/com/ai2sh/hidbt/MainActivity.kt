@@ -161,6 +161,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        HidConnection.stop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         // After rotation the new Activity has already replaced the listener.
         if (HidConnection.onStateChanged == ::showConnection) HidConnection.onStateChanged = null
@@ -198,15 +203,17 @@ class MainActivity : Activity() {
             startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), REQUEST_ENABLE)
             return
         }
-        HidConnection.start(this)
         if (adapter == null || HidConnection.state == HidConnection.State.UNAVAILABLE) {
             AlertDialog.Builder(this)
                 .setTitle("Bluetooth keyboard unavailable")
-                .setMessage("This phone did not let HIDBT act as a Bluetooth keyboard. It may not support this, or another app may be using it.")
-                .setPositiveButton("OK", null)
+                .setMessage("Android did not let HIDBT act as a Bluetooth keyboard. Try again, or turn Bluetooth off and on. " +
+                    "If it never works, this phone may not support it or another app may be using it.")
+                .setPositiveButton("Try again") { _, _ -> HidConnection.start(this) }
+                .setNegativeButton("Cancel", null)
                 .show()
             return
         }
+        HidConnection.start(this)
         val devices = adapter.bondedDevices.toList()
         val dialog = AlertDialog.Builder(this)
             .setTitle("Connect to")

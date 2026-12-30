@@ -1,6 +1,7 @@
 package com.ai2sh.hidbt.core.bluetooth
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
@@ -17,8 +18,8 @@ import com.ai2sh.hidbt.core.hid.HidReports
  * Registers the phone as a Bluetooth keyboard and mouse and sends input to one host.
  *
  * Lives for the whole process, so rotation does not drop the connection. Android unregisters the app when it goes to
- * the background; [start] registers again and returns to the selected host. Call from the main thread, with Bluetooth
- * permission granted. Input goes only to a host the user selected or paired from this app.
+ * the background; [start] registers again and returns to the selected host. Registration can be refused while Android
+ * is still clearing an earlier one, so it is retried. Call from the main thread, with Bluetooth permission granted. Input goes only to a host the user selected or paired from this app.
  */
 @SuppressLint("MissingPermission")
 object HidConnection {
@@ -26,6 +27,9 @@ object HidConnection {
 
     const val PAIRING_SECONDS = 120
     private const val SERVICE_TIMEOUT_MS = 5000L
+    private const val RETRY_MS = 700L
+    private const val CALLBACK_TIMEOUT_MS = 3000L
+    private const val MAX_ATTEMPTS = 10
     private const val KEY_GAP_MS = 5L // Keeps pasted text from overrunning the Bluetooth queue.
 
     var state = State.OFF
@@ -34,6 +38,9 @@ object HidConnection {
     val hostName: String? get() = active?.name
 
     private val main = Handler(Looper.getMainLooper())
+    private var adapter: BluetoothAdapter? = null
+    private var foreground = false
+    private var attempts = 0
     private var proxyRequested = false
     private var registering = false
     private var registered = false
@@ -47,6 +54,9 @@ object HidConnection {
 
     fun start(context: Context) {
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        this.adapter = adapter
+        foreground = true
+        attempts = 0
         if (adapter == null) {
             update(State.UNAVAILABLE)
             return
@@ -56,6 +66,7 @@ object HidConnection {
             return
         }
         if (registered || registering) return
+        main.removeCallbacks(retry)
         val proxy = hid
         if (proxy != null) {
             register(proxy)
@@ -69,6 +80,13 @@ object HidConnection {
         // Without HID support the service never connects, and Android reports nothing.
         main.removeCallbacks(serviceTimeout)
         main.postDelayed(serviceTimeout, if (proxyRequested) SERVICE_TIMEOUT_MS else 0)
+    }
+
+    /** Stops retrying while the app is not visible; Android refuses registration then. */
+    fun stop() {
+        foreground = false
+        registering = false
+        main.removeCallbacks(retry)
     }
 
     fun select(device: BluetoothDevice) {
@@ -114,18 +132,31 @@ object HidConnection {
     }
 
     private fun register(proxy: BluetoothHidDevice) {
+        if (attempts >= MAX_ATTEMPTS) {
+            // Start from a new service connection next time.
+            hid = null
+            proxyRequested = false
+            adapter?.closeProfileProxy(BluetoothProfile.HID_DEVICE, proxy)
+            update(State.UNAVAILABLE)
+            return
+        }
+        attempts++
         update(State.STARTING)
         val sdp = BluetoothHidDeviceAppSdpSettings(
             "HIDBT", "Keyboard and touchpad", "HIDBT", BluetoothHidDevice.SUBCLASS1_COMBO, HidReports.descriptor
         )
-        registering = true
-        if (!proxy.registerApp(sdp, null, null, { main.post(it) }, callback)) {
-            registering = false
-            update(State.UNAVAILABLE)
-        }
+        registering = proxy.registerApp(sdp, null, null, { main.post(it) }, callback)
+        if (!registering) proxy.unregisterApp() // Drops a leftover registration of this app, if that is the cause.
+        retryIn(if (registering) CALLBACK_TIMEOUT_MS else RETRY_MS)
+    }
+
+    private fun retryIn(delayMs: Long) {
+        main.removeCallbacks(retry)
+        if (foreground) main.postDelayed(retry, delayMs)
     }
 
     private fun onUnregistered() {
+        main.removeCallbacks(retry)
         registering = false
         registered = false
         connected = null
@@ -143,7 +174,16 @@ object HidConnection {
         onStateChanged?.invoke()
     }
 
-    private val serviceTimeout = Runnable { if (hid == null && state == State.STARTING) update(State.UNAVAILABLE) }
+    private val retry = Runnable {
+        registering = false
+        if (adapter?.isEnabled != true) onUnregistered() else hid?.let { register(it) }
+    }
+    private val serviceTimeout = Runnable {
+        if (hid == null && state == State.STARTING) {
+            proxyRequested = false
+            update(State.UNAVAILABLE)
+        }
+    }
     private val pairingTimeout = Runnable {
         pairing = false
         if (state == State.PAIRING) update(State.READY)
@@ -167,10 +207,14 @@ object HidConnection {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, isRegistered: Boolean) {
             if (!isRegistered) {
                 onUnregistered()
+                // The notice can arrive late, after the user has already come back to the app.
+                retryIn(RETRY_MS)
                 return
             }
+            main.removeCallbacks(retry)
             registering = false
             registered = true
+            attempts = 0
             when {
                 selected != null -> connectSelected()
                 pairing -> update(State.PAIRING)
