@@ -1,6 +1,6 @@
 # HIDBT — Project Plan
 
-Status: Planning
+Status: Native UI prototype; Bluetooth implementation pending
 
 ## 1. Mission and goals
 
@@ -10,7 +10,7 @@ The first stable release must provide a fullscreen keyboard and touchpad. Gamepa
 
 ## 2. Scope
 
-- P0: Bluetooth HID registration, pairing, host selection, connection state, connect/disconnect, fullscreen landscape QWERTY keyboard, key down/up, modifiers, simultaneous touches, pointer movement, mouse buttons, scrolling and dragging.
+- P0: Bluetooth HID registration, pairing, host selection, connection state, connect/disconnect, adaptive fullscreen portrait and landscape QWERTY keyboard, key down/up, modifiers, simultaneous touches, pointer movement, mouse buttons, scrolling and dragging.
 - P1: function keys, key repeat, reconnect while active, sensitivity, haptics, light/dark themes and host-specific shortcut labels.
 - Future: generic gamepad descriptor, dual analog sticks, D-pad, ABXY, shoulder buttons, triggers, deadzones, custom mapping and consumer/media controls.
 - Non-goals: Wi-Fi transport, cloud backend, remote desktop, receiver applications, root and jailbreak.
@@ -80,11 +80,22 @@ Add feature/gamepad only when the expansion begins.
 
 ## 5. User experience
 
-Keyboard: native Custom View/Canvas, immersive fullscreen landscape, responsive QWERTY layout, number row, arrows, Ctrl/Shift/Alt/Super (Command on Apple hosts), no large input preview, minimal connection indicator and settings access.
+Keyboard: native Custom View/Canvas, immersive fullscreen in portrait and landscape, responsive QWERTY layout, number row, arrows, Ctrl/Shift/Alt/Super (Command on Apple hosts), no large input preview, minimal connection indicator and settings access.
 
-Touchpad: native Custom View/Canvas, fullscreen pointer surface, tap to click, two-finger scrolling, left/middle/right buttons, drag and adjustable sensitivity. Gestures are processed locally and translated to standard relative mouse reports, not native precision-trackpad gestures.
+Touchpad: native Custom View/Canvas, adaptive portrait/landscape fullscreen pointer surface, tap to click, two-finger scrolling, left/middle/right buttons, drag and adjustable sensitivity. Gestures are processed locally and translated to standard relative mouse reports, not native precision-trackpad gestures.
 
 Connection screen: explicit host selection, permission and capability checks, discoverability/pairing flow and actionable error states. Never send input to an unselected host. Release active input before mode changes where possible; reset state on disconnect, cancellation and reconnect.
+
+### Adaptive keyboard UX (P0)
+
+- Respect Android auto-rotate and support both portrait and landscape; do not lock orientation.
+- Portrait: thumb-friendly QWERTY rows, separate ABC / 123 / Fn layers, prominent space, enter and backspace, easy access to modifiers and arrows. Landscape: full physical-style layout with number and function rows visible simultaneously.
+- Reflow based on available window dimensions rather than device model. Respect display cutouts, rounded corners and system gesture areas. Target comfortable touch sizes (48 dp where feasible for secondary controls; letter keys may need narrower targets on phones), scalable labels and high contrast.
+- Keep key positions predictable, support optional haptics, visual pressed/latched modifier state, one-shot Shift, optional sticky modifiers, hold/repeat and accessible key semantics. Avoid accidental presses during layer changes.
+- The keyboard is the app's own input surface, not an Android IME. No predictive typing or autocorrect is required for MVP.
+- Preserve selected host, connection and preferences across configuration changes; release active key/button reports before changing layout, and clear local state after cancellation. Do not promise seamless rotation until physical HID testing confirms lifecycle behavior.
+- Test both orientations on small phones, tall phones, tablets and resized windows. Validate reachability, label fit, cutout clearance, rotation during a held modifier, and no stuck keys.
+- Touchpad should also adapt to both orientations; future gamepad UX may use landscape as its preferred layout without forcing the entire app into landscape.
 
 ## 6. Development milestones
 
@@ -101,7 +112,7 @@ Connection screen: explicit host selection, permission and capability checks, di
 - [ ] Verify first key press/release and pointer movement on physical host.
 
 ### v0.2.0 — Keyboard
-- [ ] Native Custom View/Canvas immersive landscape layout and responsive keys.
+- [ ] Native Custom View/Canvas adaptive portrait and landscape layouts, including ABC / 123 / Fn layers.
 - [ ] Multi-touch, modifier combinations and key release/cancellation.
 - [ ] Function keys, arrows and key repeat.
 - [ ] Validate shortcuts and host keyboard layout behavior.
@@ -145,7 +156,7 @@ No INTERNET permission, analytics, advertising, accounts or persistent keystroke
 - Keyboard types characters, supports simultaneous modifiers and releases all keys correctly.
 - Touchpad moves pointer, clicks, scrolls and drags reliably.
 - Both modes work offline, without a receiver app, root or jailbreak.
-- Fullscreen UI fits supported landscape screens.
+- Fullscreen UI fits supported portrait and landscape screens with usable controls, no clipped labels and safe rotation.
 - Disconnect, cancellation and mode switches do not leave stuck input in reproducible tests.
 - CI successfully produces an installable APK; release builds use a consistent signing identity.
 
@@ -166,4 +177,4 @@ Provisional optimization targets: under 1 ms local input processing, under 30 ms
 - Android Bluetooth permissions: https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
 - GitHub Actions: https://docs.github.com/actions
 
-All milestones are planned. No application code, CI workflow, APK or physical test results exist as part of this planning commit.
+Native preview and CI configuration are committed. Bluetooth implementation, successful APK build verification and physical testing remain pending.

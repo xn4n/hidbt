@@ -6,7 +6,7 @@ HIDBT is a planned native Android application that transforms a compatible Andro
 
 ## Goals
 
-- Fullscreen, landscape-first keyboard with multi-touch and modifier keys.
+- Adaptive fullscreen portrait and landscape keyboard with multi-touch and modifier keys.
 - Touchpad with pointer movement, mouse buttons, scrolling and dragging.
 - Native Bluetooth connectivity without a receiver app on the host.
 - Support compatible Windows, Linux, macOS, Android, iOS, iPadOS and TV hosts, subject to physical testing.
@@ -25,7 +25,7 @@ HIDBT is a planned native Android application that transforms a compatible Andro
 | Transport | Bluetooth Classic HID |
 | Stack | Native Kotlin, Android Custom View / Canvas, Jetpack Compose, Gradle |
 | Distribution | APK via GitHub Actions and Releases |
-| Status | Planning |
+| Status | Native UI prototype |
 
 ## Native performance
 
@@ -41,4 +41,4 @@ See [Project plan](docs/PROJECT_PLAN.md) for architecture, milestones, acceptanc
 
 Bluetooth alone does not guarantee HID compatibility. The Android device must support the HID Device profile, and the target must accept the corresponding HID reports. A touchpad is presented as a standard HID mouse; native precision-trackpad gestures are not promised. Generic gamepad support will require separate validation.
 
-No APK or implementation is available yet. License is not yet selected.
+A native keyboard UI prototype is implemented; HID connectivity and APK build verification are pending. License is not yet selected.
