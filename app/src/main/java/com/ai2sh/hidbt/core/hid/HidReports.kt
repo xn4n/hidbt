@@ -14,10 +14,32 @@ object HidReports {
 
     /** Usage codes from the HID Keyboard/Keypad page. */
     val keyUsages = mapOf(
-        "Esc" to 0x29, "Tab" to 0x2B, "Caps Lock" to 0x39, "Insert" to 0x49, "Home" to 0x4A,
+        "Enter" to 0x28, "Esc" to 0x29, "Backspace" to 0x2A, "Tab" to 0x2B, "Caps Lock" to 0x39, "Insert" to 0x49, "Home" to 0x4A,
         "Page Up" to 0x4B, "Delete" to 0x4C, "End" to 0x4D, "Page Down" to 0x4E,
         "Right arrow" to 0x4F, "Left arrow" to 0x50, "Down arrow" to 0x51, "Up arrow" to 0x52
     ) + (1..12).associate { "F$it" to 0x39 + it }
+
+    private const val SHIFT = 0x02
+
+    // Keys that type a character on a US layout, in usage order: 0x1E-0x27, 0x2D-0x31 and 0x33-0x38.
+    private const val PLAIN = "1234567890-=[]\\;'`,./"
+    private const val SHIFTED = "!@#$%^&*()_+{}|:\"~<>?"
+    private val symbolUsages = (0x1E..0x27) + (0x2D..0x31) + (0x33..0x38)
+
+    /** The key that types [char] on a host with a US layout, packed by [key], or 0 when there is none. */
+    fun keyFor(char: Char): Int = when (char) {
+        in 'a'..'z' -> key(0, 0x04 + (char - 'a'))
+        in 'A'..'Z' -> key(SHIFT, 0x04 + (char - 'A'))
+        '\n' -> key(0, 0x28)
+        '\t' -> key(0, 0x2B)
+        ' ' -> key(0, 0x2C)
+        in PLAIN -> key(0, symbolUsages[PLAIN.indexOf(char)])
+        in SHIFTED -> key(SHIFT, symbolUsages[SHIFTED.indexOf(char)])
+        else -> 0
+    }
+
+    /** Packs modifiers and a usage code into one value. */
+    fun key(modifiers: Int, usage: Int) = (modifiers shl 8) or usage
 
     val descriptor: ByteArray = intArrayOf(
         // Keyboard

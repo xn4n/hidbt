@@ -10,6 +10,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import com.ai2sh.hidbt.core.hid.HidReports
 
 /**
@@ -25,6 +26,7 @@ object HidConnection {
 
     const val PAIRING_SECONDS = 120
     private const val SERVICE_TIMEOUT_MS = 5000L
+    private const val KEY_GAP_MS = 5L // Keeps pasted text from overrunning the Bluetooth queue.
 
     var state = State.OFF
         private set
@@ -239,11 +241,16 @@ object HidConnection {
         sendMotion(x, y, wheel)
     }
 
-    fun tapKey(modifiers: Int, usage: Int) {
-        if (active == null) return
+    /** Presses and releases each key in order. Keys are packed by [HidReports.key]. */
+    fun tapKeys(vararg keys: Int) {
+        val host = active ?: return
         sender.post {
-            sendKeyboard(modifiers, usage)
-            sendKeyboard(0, 0)
+            for (i in keys.indices) {
+                if (active != host) return@post // Never finish the text on another host.
+                if (i > 0) SystemClock.sleep(KEY_GAP_MS)
+                sendKeyboard(keys[i] shr 8, keys[i] and 0xFF)
+                sendKeyboard(0, 0)
+            }
         }
     }
 

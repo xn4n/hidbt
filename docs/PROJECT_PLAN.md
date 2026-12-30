@@ -171,4 +171,4 @@ Provisional optimization targets: under 1 ms local input processing, under 30 ms
 - Android Bluetooth permissions: https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
 - GitHub Actions: https://docs.github.com/actions
 
-Native Mode UI, CI and the Bluetooth HID proof of concept are committed. IME-to-HID translation and physical host testing remain pending.
+Native Mode UI, CI and the Bluetooth HID proof of concept are committed. IME text is sent for US-layout hosts. Wider physical host testing remains pending.

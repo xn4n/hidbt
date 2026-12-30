@@ -4,13 +4,14 @@ Guidance for coding agents working on HIDBT. Current state and next steps are in
 
 ## Project
 
-Native Android app (Kotlin, `com.ai2sh.hidbt`, min SDK 28, target SDK 35) that turns a phone into a Bluetooth Classic HID keyboard and touchpad. Extra keys and touchpad are sent to the host; text typed with the IME is not yet.
+Native Android app (Kotlin, `com.ai2sh.hidbt`, min SDK 28, target SDK 35) that turns a phone into a Bluetooth Classic HID keyboard and touchpad. Extra keys, touchpad input and text committed by the IME are sent to the host.
 
 | Path | Contents |
 | --- | --- |
-| `app/src/main/java/com/ai2sh/hidbt/MainActivity.kt` | Layout, hidden IME editor, modifiers, device dialog |
+| `app/src/main/java/com/ai2sh/hidbt/MainActivity.kt` | Layout, modifiers, device dialog |
 | `app/src/main/java/com/ai2sh/hidbt/core/bluetooth/HidConnection.kt` | Process-wide HID registration, host selection, report sending |
-| `app/src/main/java/com/ai2sh/hidbt/core/hid/HidReports.kt` | HID descriptor, report sizes, key usage codes |
+| `app/src/main/java/com/ai2sh/hidbt/core/hid/HidReports.kt` | HID descriptor, report sizes, key usage codes, US layout |
+| `app/src/main/java/com/ai2sh/hidbt/ui/HostInputView.kt` | Receives system IME input |
 | `app/src/main/java/com/ai2sh/hidbt/ui/TouchpadView.kt` | Touch gestures |
 | `.github/workflows/build.yml` | CI: lint, unit tests, debug APK |
 

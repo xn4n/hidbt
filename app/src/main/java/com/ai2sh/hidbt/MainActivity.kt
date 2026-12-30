@@ -16,18 +16,13 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -35,9 +30,10 @@ import android.widget.TextView
 import android.widget.Toast
 import com.ai2sh.hidbt.core.bluetooth.HidConnection
 import com.ai2sh.hidbt.core.hid.HidReports
+import com.ai2sh.hidbt.ui.HostInputView
 import com.ai2sh.hidbt.ui.TouchpadView
 
-/** Touchpad, extra keys and system IME. Text typed with the IME is not sent to the host yet. */
+/** Touchpad, extra keys and system IME, all sent to the connected host. */
 class MainActivity : Activity() {
     private val colorBg = Color.rgb(18, 19, 21)
     private val surface = Color.rgb(31, 33, 37)
@@ -46,7 +42,7 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(176, 198, 236)
     private val modifiers = linkedSetOf<String>()
     private val modifierButtons = mutableMapOf<String, Button>()
-    private lateinit var editor: EditText
+    private lateinit var editor: HostInputView
     private lateinit var status: Button
     private lateinit var toggle: Button
     private lateinit var touchpad: TouchpadView
@@ -81,30 +77,10 @@ class MainActivity : Activity() {
             setTextColor(colorFg)
             setTypeface(typeface, Typeface.BOLD)
         })
-        editor = EditText(this).apply {
-            // Keep a real, attached editor for the system IME without drawing a text field.
-            alpha = 0f
-            isCursorVisible = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            isFocusableInTouchMode = true
-            textSize = 14f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 1
-            setHorizontallyScrolling(true)
-            imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or
-                EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_ENTER_ACTION
-            isSaveEnabled = false
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-            setPadding(0, 0, 0, 0)
-            background = null
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    if (count > 0 || before > 0) clearModifiers()
-                }
-                override fun afterTextChanged(s: Editable?) = Unit
-            })
-        }
+        editor = HostInputView(this, object : HostInputView.Listener {
+            override fun onText(text: String) = typeText(text)
+            override fun onKey(key: String) = shortcut(key)
+        })
         header.addView(editor, LinearLayout.LayoutParams(1, 1))
         header.addView(status, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(10), 0, dp(4), 0) })
 
@@ -314,10 +290,25 @@ class MainActivity : Activity() {
     }
 
     private fun shortcut(key: String) {
-        val modifierMask = modifiers.fold(0) { mask, name -> mask or HidReports.modifierBits.getValue(name) }
-        HidConnection.tapKey(modifierMask, HidReports.keyUsages.getValue(key))
+        HidConnection.tapKeys(HidReports.key(modifierMask(), HidReports.keyUsages.getValue(key)))
         clearModifiers()
     }
+
+    private fun typeText(text: String) {
+        val keys = text.map { HidReports.keyFor(it) }
+        val sendable = keys.filter { it != 0 }.toIntArray()
+        if (sendable.isNotEmpty()) {
+            // Selected modifiers belong to the first key only.
+            sendable[0] = sendable[0] or HidReports.key(modifierMask(), 0)
+            HidConnection.tapKeys(*sendable)
+        }
+        if (sendable.size < keys.size && HidConnection.state == HidConnection.State.CONNECTED) {
+            Toast.makeText(this, "Some characters, such as emoji and accented letters, cannot be sent.", Toast.LENGTH_SHORT).show()
+        }
+        clearModifiers()
+    }
+
+    private fun modifierMask() = modifiers.fold(0) { mask, name -> mask or HidReports.modifierBits.getValue(name) }
 
     private fun clearModifiers() {
         modifiers.clear()
