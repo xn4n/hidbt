@@ -80,7 +80,7 @@ Add feature/gamepad only when the expansion begins.
 
 ## 5. User experience
 
-Default Native Mode: real Android system keyboard, native touchpad above it in portrait, adaptive touchpad/control layout in landscape, and compact Esc, Tab, Ctrl, Alt, Super shortcut bar. Overflow provides additional navigation and function keys. Hiding the IME expands the touchpad. No imitation keyboard is needed.
+Default Native Mode: real Android system keyboard, native touchpad above it in portrait, adaptive touchpad/control layout in landscape, and three compact rows of extra keys (Esc, Tab, modifiers, navigation and function keys) that swipe sideways. Hiding the IME expands the touchpad. No imitation keyboard is needed.
 
 - Use a focused editor and standard Android IME APIs. The UX prototype uses an attached, visually hidden local editor; final HID input requires an explicit InputConnection adapter for committed text, composing text, deletion and editor actions. Do not forward provisional composition or duplicate corrected text. No persistent text storage or keystroke logs.
 - Map supported characters using the selected host keyboard layout; standard HID is not a Unicode text protocol. Emoji, arbitrary Unicode, autocorrect and complex composition are not guaranteed. Test ASCII first, then expand supported layouts. Never silently send incorrect replacement characters.

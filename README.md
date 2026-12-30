@@ -33,7 +33,7 @@ HIDBT uses Kotlin and direct Android SDK APIs. The touchpad uses a native Custom
 
 ## Native Mode
 
-The default screen uses the actual selected Android keyboard, a native touchpad and Esc, Tab, Ctrl, Alt, Super shortcuts, with more keys in an overflow menu. Hiding the IME expands the touchpad. Portrait and landscape layouts adapt to available space. The preview editor and gestures are local only; no text is transmitted or logged. HID translation of IME commits, deletions and composition is a separate milestone.
+The default screen uses the actual selected Android keyboard, a native touchpad and three rows of extra keys (Esc, Tab, modifiers, navigation, F1–F12) that swipe sideways. Hiding the IME expands the touchpad. Portrait and landscape layouts adapt to available space. The preview editor and gestures are local only; no text is transmitted or logged. HID translation of IME commits, deletions and composition is a separate milestone.
 
 ## Roadmap
 

@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
@@ -19,8 +20,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import android.widget.ScrollView
 import android.widget.TextView
 import com.ai2sh.hidbt.ui.TouchpadView
 
@@ -29,6 +31,7 @@ class MainActivity : Activity() {
     private val colorBg = Color.rgb(18, 19, 21)
     private val surface = Color.rgb(31, 33, 37)
     private val colorFg = Color.rgb(239, 241, 245)
+    private val pressed = Color.rgb(74, 80, 92)
     private val accent = Color.rgb(176, 198, 236)
     private val modifiers = linkedSetOf<String>()
     private val modifierButtons = mutableMapOf<String, Button>()
@@ -39,7 +42,6 @@ class MainActivity : Activity() {
     private var keyboardRequested = true
     private var keyboardVisible = false
     private var firstFocus = true
-    private var overflowOpen = false
     private var lastStatus = ""
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
@@ -120,45 +122,21 @@ class MainActivity : Activity() {
             mouse.addView(actionButton(label) { showStatus(label) }, keyParams())
         }
         controls.addView(mouse, LinearLayout.LayoutParams(-1, dp(44)))
-        val shortcuts = LinearLayout(this)
-        listOf("Esc", "Tab", "Ctrl", "Alt", "Super").forEach { key ->
-            val isModifier = key in listOf("Ctrl", "Alt", "Super")
-            val button = actionButton(key) {
-                if (isModifier) {
-                    if (!modifiers.add(key)) modifiers.remove(key)
-                    refreshModifiers()
-                } else shortcut(key)
-            }
-            if (isModifier) modifierButtons[key] = button
-            shortcuts.addView(button, keyParams())
-        }
-        val more = actionButton("⋯") {}
-        more.contentDescription = "More keyboard shortcuts"
-        more.setOnClickListener {
-            val popup = PopupMenu(this, more)
-            (listOf("Shift", "Caps Lock", "Home", "End", "Page Up", "Page Down", "Insert", "Delete",
-                "Left arrow", "Up arrow", "Down arrow", "Right arrow") + (1..12).map { "F" + it }).forEach {
-                popup.menu.add(it)
-            }
-            popup.setOnMenuItemClickListener {
-                if (it.title == "Shift") {
-                    if (!modifiers.add("Shift")) modifiers.remove("Shift")
-                    showStatus(if ("Shift" in modifiers) "Shift selected" else "Shift released")
-                } else shortcut(it.title.toString())
-                true
-            }
-            popup.setOnDismissListener { overflowOpen = false }
-            overflowOpen = true
-            popup.show()
-        }
-        shortcuts.addView(more, keyParams())
-        controls.addView(shortcuts, LinearLayout.LayoutParams(-1, dp(44)))
-
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val panelWidth = if (landscape) 280 else resources.configuration.screenWidthDp
+        controls.addView(keyPanel(dp(panelWidth)), LinearLayout.LayoutParams(-1, -2))
         if (landscape) {
             val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             body.addView(touchpad, LinearLayout.LayoutParams(0, -1, 1f))
-            body.addView(controls, LinearLayout.LayoutParams(dp(280), -1).apply { gravity = Gravity.BOTTOM })
+            // With the IME open there may not be room for every row, so let them scroll.
+            val scroller = object : ScrollView(this) {
+                override fun shouldDelayChildPressedState() = false
+            }.apply {
+                isFocusable = false
+                isVerticalScrollBarEnabled = false
+                addView(controls)
+            }
+            body.addView(scroller, LinearLayout.LayoutParams(dp(panelWidth), -1))
             root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
             root.addView(touchpad, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -185,8 +163,7 @@ class MainActivity : Activity() {
             firstFocus = false
             if (keyboardRequested) editor.post { showKeyboard() }
         }
-        // The overflow popup takes window focus; keep modifiers so they combine with its keys.
-        if (!hasFocus && !overflowOpen && ::status.isInitialized) clearModifiers()
+        if (!hasFocus && ::status.isInitialized) clearModifiers()
     }
 
     override fun onPause() {
@@ -213,6 +190,38 @@ class MainActivity : Activity() {
         clearModifiers()
     }
 
+    /** Three rows of extra keys that scroll sideways together. */
+    private fun keyPanel(width: Int): View {
+        // Phones show half of the next key as a hint that the panel scrolls; wide screens fit all ten columns.
+        val columnWidth = (width / if (width >= dp(600)) 10f else 6.5f).toInt()
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        keyRows.forEach { keys ->
+            val row = LinearLayout(this)
+            keys.forEach { key ->
+                val isModifier = key in modifierKeys
+                val button = actionButton(shortLabels[key] ?: key) {
+                    if (isModifier) {
+                        if (!modifiers.add(key)) modifiers.remove(key)
+                        refreshModifiers()
+                    } else shortcut(key)
+                }
+                button.contentDescription = key
+                if (isModifier) modifierButtons[key] = button
+                val columns = if (key == "Delete") 2 else 1
+                row.addView(button, keyParams().apply { this.width = columnWidth * columns - dp(4); weight = 0f })
+            }
+            rows.addView(row, LinearLayout.LayoutParams(-2, dp(44)))
+        }
+        return object : HorizontalScrollView(this) {
+            // Show the pressed color immediately instead of waiting to rule out a scroll.
+            override fun shouldDelayChildPressedState() = false
+        }.apply {
+            isFocusable = false
+            isHorizontalScrollBarEnabled = false
+            addView(rows)
+        }
+    }
+
     private fun shortcut(key: String) {
         showStatus((modifiers + key).joinToString(" + "))
         clearModifiers()
@@ -228,7 +237,6 @@ class MainActivity : Activity() {
             val selected = label in modifiers
             button.isSelected = selected
             button.setTextColor(if (selected) colorBg else colorFg)
-            button.background = rounded(if (selected) accent else surface, 8)
         }
     }
 
@@ -243,6 +251,18 @@ class MainActivity : Activity() {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
     }
+    private fun keyBackground() = object : StateListDrawable() {
+        override fun onStateChange(stateSet: IntArray): Boolean {
+            // Show a press at once and fade it out on release, so quick taps stay visible.
+            // 1 ms, not 0: DrawableContainer divides by this when a press interrupts a fade.
+            setExitFadeDuration(if (android.R.attr.state_pressed in stateSet) 1 else 150)
+            return super.onStateChange(stateSet)
+        }
+    }.apply {
+        addState(intArrayOf(android.R.attr.state_pressed), rounded(pressed, 8))
+        addState(intArrayOf(android.R.attr.state_selected), rounded(accent, 8))
+        addState(intArrayOf(), rounded(surface, 8))
+    }
     private fun keyParams() = LinearLayout.LayoutParams(0, -1, 1f).apply {
         setMargins(dp(2), dp(2), dp(2), dp(2))
     }
@@ -256,8 +276,21 @@ class MainActivity : Activity() {
         minHeight = 0
         minimumHeight = 0
         setPadding(dp(2), 0, dp(2), 0)
-        background = rounded(surface, 8)
+        background = keyBackground()
         isFocusable = false // Keep the actual Android IME editor focused on touch.
         setOnClickListener { action() }
+    }
+
+    private companion object {
+        val modifierKeys = setOf("Ctrl", "Alt", "Super", "Shift")
+        val keyRows = listOf(
+            listOf("Esc", "Tab", "Ctrl", "Alt", "Super", "Shift", "F1", "F2", "F3", "F4"),
+            listOf("Home", "Up arrow", "End", "Page Up", "Insert", "Caps Lock", "F5", "F6", "F7", "F8"),
+            listOf("Left arrow", "Down arrow", "Right arrow", "Page Down", "Delete", "F9", "F10", "F11", "F12")
+        )
+        val shortLabels = mapOf(
+            "Up arrow" to "↑", "Down arrow" to "↓", "Left arrow" to "←", "Right arrow" to "→",
+            "Page Up" to "PgUp", "Page Down" to "PgDn", "Insert" to "Ins", "Delete" to "Del", "Caps Lock" to "Caps"
+        )
     }
 }
